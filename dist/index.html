@@ -306,6 +306,7 @@ body{font-size:16px}
 .shortcuts{display:grid;grid-template-columns:repeat(6,1fr);gap:9px;margin:0 0 20px}
 .shortcuts button{position:relative;display:flex;flex-direction:column;gap:4px;background:#ffffffdb;border:1px solid #dce6d6;border-radius:15px;padding:11px 2px 8px;font-size:15px;font-weight:550}
 .shortcuts button:after{content:'+';position:absolute;right:7px;top:1px;color:#648268;font-weight:500;font-size:15px}
+.shortcuts button[data-act=food]:after{content:"✓"}
 .shortcuts button:hover{background:#fff;border-color:#8aa580}
 .quickTitle{margin:8px 0 6px;min-height:40px;font-size:15px}
 .quickTitle button{padding:0;min-height:40px;font-weight:500;font-size:14px}
@@ -322,8 +323,6 @@ body{font-size:16px}
 .recipeTools>button[data-act=ban]{position:absolute;right:0;top:3px}
 .dish .actions button[data-act=ban]{margin-left:auto}
 button[data-act=ban]:hover{color:#a83c26}
-.resultTop{scroll-margin-top:clamp(92px,21vh,172px);flex-wrap:wrap}
-.resultTop .primary{font-size:14px;padding-inline:13px;min-height:42px}
 
 .restock{margin:14px 0;background:#f5ecdc;padding:14px 16px;border-radius:20px}
 .restock>summary{cursor:pointer;color:#885123;font-size:15px;font-weight:600;padding:4px 0}
@@ -362,13 +361,11 @@ label.pick input[type=checkbox]{margin:0}
  .dish .actions{gap:2px}
  .dish .actions button{padding-inline:4px}
  .dish .actions button[data-act=ban]{padding-inline:0}
- .resultTop h2{font-size:17px}
+ .resultTop{font-size:17px}
 }
 .resultTop{margin:18px 0 6px}
-.resultTop h2{font-size:clamp(16px,5vw,20px)}
-.stockTags{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-.stockTags button{font-size:14px;background:white;border:1px solid var(--line);min-height:38px;overflow-wrap:anywhere;font-weight:500}
-.stockTags span{font-size:13px;color:var(--soft)}
+.resultTop{font-size:clamp(16px,5vw,20px)}
+
 #otherView .matches .rec{padding:14px 16px 10px}
 .matches .status{font-weight:600;font-size:14px;margin:5px 0 8px}
 .matches .ready{color:#356736}
@@ -389,7 +386,7 @@ label.pick input[type=checkbox]{margin:0}
 <nav id="days" aria-label="选择日期"></nav>
 <div id="daytitle" class="between"><h2></h2><small></small><button id="sum" data-act="overview"></button></div>
 <div id="dayNutrients"></div><div id="meals"></div>
-<footer class="small">调料按建议克数计入 · 热量为估算值<br><button id="storage" data-act="basis"></button></footer>
+<footer class="small"><button id="storage" data-act="basis"></button></footer>
 </section><section id="otherView" hidden></section>
 </main>
 <nav id="dock" aria-label="主要功能"></nav>
@@ -647,7 +644,7 @@ function save(){
  writeLocal(stateKey(),state);
  writeLocal(stockKey(),{stock:state.stock,demo:state.demo});
  if(!readLocal(profilesKey))writeLocal(profilesKey,accounts);
- $('#storage').textContent=stored?'本浏览器已保存 · 查看营养估算依据':'当前仅临时保存 · 查看营养估算依据';
+ $('#storage').textContent=stored?'营养估算依据':'仅临时保存 · 营养估算依据';
 }
 function accountPicker(){
  show('用餐人','<div class="between"><b>一起用餐</b>'+btn('createUser',icon('plus')+'新增用餐人','','secondary')+'</div>'+
@@ -1261,7 +1258,7 @@ function assign(id){
     &&(dish.kind==='早饭'?i%3===0:dish.kind==='饮品'||i%3!==0)
     &&(!['汤品','面食','粉面','饮品'].includes(dish.kind)||!ds.some(x=>x.kind===dish.kind||dish.kind==='面食'&&['米饭','馒头'].includes(x.kind)||dish.kind==='汤品'&&/汤面/.test(x.name)));
  });
- show('加一道 · '+esc(dish.name),'<p class="small">只追加到已安排的餐次，保留原有搭配。</p>'+
+ show('加一道 · '+esc(dish.name),
  (choices.map(i=>btn('appendDish','第 '+(1+Math.floor(i/3))+' 天 · '+meals[i%3]+icon('plus'),i,'foodLine')).join('')||'没有合适的餐次，请从餐单换菜。'),btn('close','返回'));
  sheet.dataset.append=id;
 }
@@ -1385,22 +1382,22 @@ function readFoods(text){
  }
  if(!basket.size)throw Error('没找到可用食材，试试只说菜名。');
  const duplicates=[...basket.keys()].filter(k=>state.stock.some(f=>f.k===k));
- if(duplicates.length)throw Error(duplicates.join('、')+' 已在清单中，点食材可修改数量。');
+ if(duplicates.length)throw Error(duplicates.join('、')+' 已在菜篮子中，可直接修改数量。');
  if(skipped.length)notify('未计入：'+skipped.join('、').slice(0,50));
  return [...basket.values()];
 }
-function showResults(){
- const heading=$('.resultTop');
- heading?.scrollIntoView({block:'start'});
-}
 function submitFoods(){
- if(state.stock.length&&!$('#stockText').value.trim())return showResults();
- let added;
- try{added=readFoods($('#stockText').value)}catch(error){$('#listError').textContent=error.message;return}
- state.stock.push(...added);
- drafts.delete(soloKey());limit=12;
- updateSchedules(()=>plan(false,true));render();
- showResults();
+ const input=$('#stockText').value.trim();
+ if(input||!state.stock.length){
+  let added;
+  try{added=readFoods(input)}catch(error){$('#listError').textContent=error.message;return}
+  state.stock.push(...added);
+  drafts.delete(soloKey());limit=12;
+  updateSchedules(()=>plan(false,true));
+ }
+ positions.menu=0;
+ navigate('menu');
+ render();
 }
 function foodIcon(k){
  const marks={
@@ -1414,11 +1411,14 @@ function foodIcon(k){
  return '<svg width="36" height="36" viewBox="0 0 44 44" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+marks[k]+'</svg>';
 }
 function foodForm(){
- const quick=entries(shortcuts).filter(([k])=>!state.stock.some(f=>k===f.k));
- return '<section class="finder"><div class="intro"><h2>'+(state.stock.length?'再添点食材':'冰箱里有什么？')+'</h2></div>'+basketArt+
+ const quick=entries(shortcuts).map(([k,v])=>{
+  const saved=state.stock.some(f=>f.k===k);
+  return btn(saved?'food':'shortcut',foodIcon(k)+k,saved?k:v,'','aria-label="'+(saved?'修改':'添加')+k+'"');
+ }).join('');
+ return '<section class="finder"><div class="intro"><h2>冰箱里有什么？</h2></div>'+basketArt+
  '<textarea id="stockText" aria-label="食材和数量" rows="3" maxlength="1800" placeholder="三个鸡蛋、半斤五花肉，还有一把青菜…">'+esc(drafts.get(soloKey())||'')+'</textarea>'+
- '<div class="between quickTitle"><b>'+(quick.length?'常用食材':'')+'</b>'+btn('prefs',icon('settings')+'口味与忌口')+'</div>'+
- (quick.length?'<div class="shortcuts">'+quick.map(([k,v])=>btn('shortcut',foodIcon(k)+k,v)).join('')+'</div>':'')+
+ '<div class="between quickTitle"><b>常用食材</b>'+btn('prefs',icon('settings')+'口味与忌口')+'</div>'+
+ '<div class="shortcuts">'+quick+'</div>'+
  '<div id="listError" role="alert" class="hot"></div>'+btn('findFood','按 '+state.people+' 人份推荐','','primary')+'</section>';
 }
 document.addEventListener('input',e=>{
@@ -1457,20 +1457,16 @@ function stockResults(){
  const unknown=state.stock.filter(f=>f.k!=='手工面'&&!book.some(r=>names(r).includes(f.k))).map(f=>esc(f.k));
  const conflicts=book.filter(d=>state.stock.some(f=>f.purpose===d.name)&&!permitted(d)&&!isBlocked(d.id));
  const note=conflicts.map(d=>'<p class="small">'+esc(d.name)+(d.heat>state.heat?'为'+levels[d.heat]+'，当前最高选了'+levels[state.heat]:'不符合当前饮食限制')+'。</p>').join('');
- return '<div class="between resultTop"><h2>够做 '+ready+' 道 · '+state.people+' 人份</h2>'+btn('viewMenu',icon('menu',17)+'查看餐单','','primary')+'</div>'+
- '<p class="small">每道菜单独计算，已扣除本期做过的菜。</p>'+note+
+ return '<h2 class="resultTop">够做 '+ready+' 道 · '+state.people+' 人份</h2>'+note+
  (unknown.length?'<p class="small">暂未匹配菜谱：'+unknown.join('、')+'</p>':'')+
- (matches.length?'<div class="recgrid matches">'+matches.slice(0,limit).map(stockCard).join('')+'</div>':'<div class="wish">暂时没有符合条件的菜。试试添加其他主料，或到「更多灵感」浏览菜谱。</div>')+
+ (matches.length?'<div class="recgrid matches">'+matches.slice(0,limit).map(stockCard).join('')+'</div>':'<div class="wish">暂时没有匹配的菜谱</div>')+
  (matches.length>limit?btn('seeMore','再看一些菜谱','','secondary'):'');
 }
 function finderView(advance=false){
  const modes='<div class="segment mode">'+btn('finder','按食材找菜','','','aria-pressed="'+!explore+'"')+btn('explore','更多灵感','','','aria-pressed="'+explore+'"')+'</div>';
  if(explore)return modes+discoverView(advance);
- const has=state.stock.length>0;
- const summary=has?'<h2>我的食材</h2>'+
- '<div class="stockTags">'+state.stock.map(f=>btn('food',esc(f.k)+' '+(f.estimated&&units[f.u]?'约 ':'')+f.q+esc(f.u)+(!units[f.u]?'<span>约 '+round(f.q*f.factor)+'克</span>':'')+(f.purpose?'<span>做'+esc(f.purpose)+'</span>':''),f.k)).join('')+'</div>':'';
- return modes+summary+foodForm()+(has?stockResults():'')+
- '<div class="privacy"><span>'+(stored?'食材和偏好仅保存在此浏览器':'当前只能临时保存，关闭页面后可能丢失。')+'</span>'+
+ return modes+foodForm()+(state.stock.length?stockResults():'')+
+ '<div class="privacy">'+(stored?'':'<span>当前只能临时保存</span>')+
  btn('basket',icon('stock')+'管理菜篮子')+(/^https?:$/.test(location.protocol)?btn('shareSite',icon('link')+'复制链接'):'')+'</div>';
 }
 async function shareSite(){
@@ -1551,7 +1547,7 @@ function render(){
 function overview(){
  const buy={};
  for(const t of state.tips.filter(Boolean))for(const [k,q] of entries(t.buy))buy[k]=round((buy[k]||0)+q);
- show('本期总览','<p class="small">各周期独立保存，共用同一份购买清单。切换不会刷新。</p>'+nutrients(active(),'已安排',true)+nutrients(active().filter(d=>d.done),'已完成')+
+ show('本期总览',nutrients(active(),'已安排',true)+nutrients(active().filter(d=>d.done),'已完成')+
  (keys(buy).length?'<div class="need"><strong>合并补货建议</strong><br>'+amount(buy)+'</div>':'')+
  indexes(state.days).map(i=>btn('jump','<strong>第 '+(i+1)+' 天　'+(i<state.covered?'':'待补充')+'</strong>'+
  (dayList(i).length?'<small>'+meals.map((m,j)=>esc((state.slots[i*3+j]||[]).find(d=>!d.extra&&['主菜','早饭','面食'].includes(d.kind))?.name||'待选')).join(' ｜ ')+'</small>':'查看搭配'),i,'choice')).join(''),btn('basket','剩余食材')+btn('basis','估算说明','','primary'));
@@ -1737,7 +1733,7 @@ function choose(i,d,kind){
     (lack?btn('basket','去补录食材','','secondary'):btn('pick',d?'换这道':'加入这道',j,'primary'))+'</div>';
  }).join('')||'<small>当前偏好下暂无其他同类选择。</small>')).join('');
  show(d?'换一道 · '+match:'加一道 · '+match,(d?'':(['配菜','汤品','饮品','主菜','面食','早饭','米饭','鲜果'].map(t=>btn('type',t,t,t===match?'secondary':'')).join('')))+
- '<p class="small">已扣除其余各餐用量，缺料项仅供备选。</p>'+sections);sheet.dataset.choices='yes';
+ sections);sheet.dataset.choices='yes';
 }
 function place(d){
  const list=state.slots[slot]??=[];
@@ -1780,7 +1776,6 @@ document.addEventListener('click',e=>{
  case 'explore':case 'finder':explore=act==='explore';return drawPages();
  case 'shortcut':return insertFood(k);
  case 'findFood':return submitFoods();
- case 'viewMenu':positions.menu=0;return navigate('menu');
  case 'seeMore':limit+=12;return drawPages();
  case 'shareSite':return shareSite();
  case 'filter':category=k;return drawPages();
