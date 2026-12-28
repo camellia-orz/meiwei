@@ -278,7 +278,7 @@ input::placeholder,textarea::placeholder{font-size:12px;color:#929e96;opacity:1}
 .recgrid .rec .compact,#sheet .rec .compact{border-top:1px solid var(--line);padding:2px 0;gap:4px}
 .rec .compact button{font-size:13px;min-height:36px;font-weight:500;padding:4px 6px}
 .rec .compact button:first-child{padding-left:0}
-button[data-act=ban],.rec .compact button[data-act=ban],.dish .actions button[data-act=ban]{font-size:12px;color:#68776e;font-weight:400}
+button[data-act=ban],.rec .compact button[data-act=ban],.dish .actions button[data-act=ban]{font-size:11.5px;color:#6c7c72;font-weight:400;line-height:1.5;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;min-height:38px;padding:4px;white-space:nowrap}
 .rec .compact button.secondary{min-height:32px}
 #sheet .rec h3{margin:0}
 .rec .ingredients{margin-bottom:10px}
@@ -314,10 +314,17 @@ body{font-size:16px}
 .privacy{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:14px;font-size:12px;color:#839088;margin:14px 0;line-height:1.6}
 .privacy button{padding:0;min-height:36px;font-size:14px;font-weight:500;color:var(--ink)}
 .privacy span{margin-right:auto}
-.feedback{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:none}
-.feedback button.heart,.feedback button[data-act=ban]{min-height:38px;height:38px;padding:0 5px;line-height:1;min-width:34px}
-.feedback button[data-act=ban]{font-size:13px;color:#637269;font-weight:400}
-.feedback button[data-act=ban]:hover{color:#a83c26;background:#fff0e7}
+.recipeTools{position:relative;margin-top:8px;border-top:1px solid var(--line)}
+.recipeTools>details>summary{width:calc(100% - 88px);display:flex;align-items:center;justify-content:flex-start;gap:10px;list-style:none;font-weight:600;font-size:15px;min-height:44px;padding:7px 0;cursor:pointer}
+.recipeTools>details>summary::-webkit-details-marker{display:none}
+.recipeTools>details>summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.recipeTools>details[open]>summary:after{transform:translateY(2px) rotate(225deg)}
+.recipeTools>button[data-act=ban]{position:absolute;right:0;top:3px}
+.dish .actions button[data-act=ban]{margin-left:auto}
+button[data-act=ban]:hover{color:#a83c26}
+.resultTop{scroll-margin-top:clamp(92px,21vh,172px);flex-wrap:wrap}
+.resultTop .primary{font-size:14px;padding-inline:13px;min-height:42px}
+
 .restock{margin:14px 0;background:#f5ecdc;padding:14px 16px;border-radius:20px}
 .restock>summary{cursor:pointer;color:#885123;font-size:15px;font-weight:600;padding:4px 0}
 .restock>h3{font-size:18px}
@@ -352,22 +359,20 @@ label.pick input[type=checkbox]{margin:0}
 @media(max-width:365px){
  .shortcuts button{flex-direction:column;gap:2px;padding:5px 0}
  .finder h2{font-size:22px}
- .dish .recipeLine{flex-wrap:wrap}
- .dish .openRecipe{flex:1 0 70%}
- .dish .feedback{margin:-6px 0 0 auto}
- .feedback button[data-act=ban]{font-size:12px;padding-inline:0}
- .feedback{gap:0}
+ .dish .actions{gap:2px}
+ .dish .actions button{padding-inline:4px}
+ .dish .actions button[data-act=ban]{padding-inline:0}
  .resultTop h2{font-size:17px}
 }
 .resultTop{margin:18px 0 6px}
-.resultTop h2{font-size:20px}
+.resultTop h2{font-size:clamp(16px,5vw,20px)}
 .stockTags{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .stockTags button{font-size:14px;background:white;border:1px solid var(--line);min-height:38px;overflow-wrap:anywhere;font-weight:500}
 .stockTags span{font-size:13px;color:var(--soft)}
 #otherView .matches .rec{padding:14px 16px 10px}
 .matches .status{font-weight:600;font-size:14px;margin:5px 0 8px}
 .matches .ready{color:#356736}
-.matches .rec>details{border-top:1px solid var(--line);margin-top:10px}
+
 .matches .rec>p{font-size:14px}
 .matches summary{justify-content:space-between}
 .mode{margin:0 0 16px;max-width:100%}
@@ -1078,6 +1083,7 @@ function details(d){
  '<b>做法</b><p>'+esc(method(d))+'</p>'+nutrients([d],'单道营养')+'</div>';
 }
 function fav(d){
+ if(isBlocked(d.id))return '';
  const yes=isSaved(d.id);
  return btn('fav',heart(yes),d.id,'heart'+(yes?' on':''),'aria-label="'+(yes?'取消收藏':'收藏')+esc(d.name)+'" aria-pressed="'+yes+'"');
 }
@@ -1085,11 +1091,8 @@ const heart=filled=>'<svg aria-hidden="true" width="19" height="19" viewBox="0 0
 function banButton(d){
  return btn('ban',current().blocked?.[d.id]?'移出黑名单':'拉黑这道菜',d.id,'hot');
 }
-function feedback(d){
- return '<span class="feedback">'+(isBlocked(d.id)?'':fav(d))+banButton(d)+'</span>';
-}
-function fullCard(d,actions=true){
- return '<div class="between"><h3 class="flex">'+esc(d.name)+'</h3>'+(actions?feedback(d):'')+'</div>'+tags(d)+details(d);
+function recipeTools(d,body=details(d)){
+ return '<div class="recipeTools"><details><summary>用料及做法</summary>'+body+'</details>'+banButton(d)+'</div>';
 }
 function dishView(d,m){
  const k=d.uid,open=expanded.has(k),main=['主菜','早饭','面食'].includes(d.kind)&&!d.extra;
@@ -1098,10 +1101,10 @@ function dishView(d,m){
  const safe=permitted(d)&&!isBlocked(d.id);
  const plain=['米饭','鲜果'].includes(d.kind);
  return `<article class="dish ${main?'lead':'side'} ${d.done?'checked':''}">
- <div class="recipeLine">${done}<button type="button" data-act="steps" data-k="${k}" class="openRecipe" aria-expanded="${open}">${main?'':'<span class="role">'+role+'</span>'}<span class="dishTitle">${esc(d.name)}</span>${icon(open?'up':'down',15)}</button>${feedback(d)}</div>
+ <div class="recipeLine">${done}<button type="button" data-act="steps" data-k="${k}" class="openRecipe" aria-expanded="${open}">${main?'':'<span class="role">'+role+'</span>'}<span class="dishTitle">${esc(d.name)}</span>${icon(open?'up':'down',15)}</button>${fav(d)}</div>
  ${!safe?'<small class="hot">仅作历史记录，已排除</small>':''}
  ${!plain||open?tags(d):''}
- ${main||open?'<div class="actions">'+btn('steps',(open?'收起':'用料及做法')+icon(open?'up':'down',14),k,'exp','aria-expanded="'+open+'"')+(!d.done&&!plain?btn('swap',icon('swap',15)+'换菜',k):'')+btn('more','更多',k)+'</div>':''}
+ <div class="actions">${main||open?btn('steps',(open?'收起':'用料及做法')+icon(open?'up':'down',14),k,'exp','aria-expanded="'+open+'"')+(!d.done&&!plain?btn('swap',icon('swap',15)+'换菜',k):'')+btn('more','更多',k):''}${banButton(d)}</div>
  ${open?details(d):''}</article>`;
 }
 function library(black=false){
@@ -1109,8 +1112,8 @@ function library(black=false){
  show(black?'黑名单':'我的收藏',
  (saved.length?saved.map(d=>{
   const ok=permitted(d)&&!isBlocked(d.id);
-  return '<div class="wish"><div class="between"><strong class="flex">'+esc(d.name)+'</strong>'+ (black?banButton(d):feedback(d))+'</div>'+
-   (black?'':tags(d)+(ok?'<details><summary>用料及做法</summary>'+details(d)+'</details>':'<small class="hot">与当前偏好或饮食限制不符</small>'))+'</div>';
+  return '<div class="wish"><div class="between"><strong class="flex">'+esc(d.name)+'</strong>'+ (black?banButton(d):fav(d))+'</div>'+
+   (black?'':tags(d)+(ok?recipeTools(d):'<small class="hot">与当前偏好或饮食限制不符</small>'+banButton(d)))+'</div>';
  }).join(''):'<p class="small">'+(black?'暂无拉黑的菜谱':'点击菜名旁的爱心，把喜欢的菜收在这里。')+'</p>'),btn('close','返回','','primary'));
  sheet.dataset.shelf=black?'ban':'saved';
 }
@@ -1127,8 +1130,8 @@ function shopping(i){
  const has=keys(t.buy).length,available=dayList(i).some(d=>!d.done);
  const missing=t.list.some((ds,j)=>!ds&&!isMeal(state.slots[i*3+j]||[]));
  const rows=t.list.map((ds,m)=>!ds?.length?'':'<section class="wish buyMeal"><h3>'+meals[m]+'</h3>'+
- ds.map(d=>'<article data-id="'+esc(d.id)+'"><div class="between"><b>'+esc(d.name)+'</b>'+feedback(d)+'</div>'+
- '<details><summary>用料及做法</summary>'+tags(d)+details(d)+'</details></article>').join('')+'</section>').join('');
+ ds.map(d=>'<article data-id="'+esc(d.id)+'"><div class="between"><b>'+esc(d.name)+'</b>'+fav(d)+'</div>'+
+ recipeTools(d,tags(d)+details(d))+'</article>').join('')+'</section>').join('');
  const body=(has?'<div class="buyList">'+amount(t.buy)+'</div>':'')+
  (missing?'<p class="small">部分餐次暂无合适的配方。</p>':'')+rows+btn('basket','更新食材','','secondary');
  return available?'<details class="restock"><summary>后续餐次 · 建议补买</summary>'+body+'</details>':
@@ -1214,11 +1217,11 @@ function materialList(d){
 function recipeCard({d,n,gap}){
  const why=personalized()?matchInfo(d).reasons:[];
  const ready=!n&&Object.values(state.slots).some(isMeal);
- return '<article class="wish rec" data-id="'+esc(d.id)+'"><div class="between"><h3>'+esc(d.name)+'</h3>'+feedback(d)+'</div>'+
+ return '<article class="wish rec" data-id="'+esc(d.id)+'"><div class="between"><h3>'+esc(d.name)+'</h3>'+fav(d)+'</div>'+
  (why.length?'<div class="reason">'+icon('discover',14)+esc(why.slice(0,2).join(' · '))+'</div>':'')+tags(d,true)+
  '<small class="'+(n?'hot':'ready')+'">'+(n?'还缺 '+keys(gap).slice(0,3).map(esc).join('、')+(n>3?'等 '+n+' 样':''):'食材齐全')+'</small>'+
  '<details><summary>用料及做法</summary>'+details(d)+'</details>'+
- '<div class="between compact">'+btn('ingredients','查看食材'+icon('down',14),d.id,'','aria-expanded="false"')+
+ '<div class="between compact">'+banButton(d)+btn('ingredients','查看食材'+icon('down',14),d.id,'','aria-expanded="false"')+
  (ready?btn('assign','加菜'+icon('plus',14),d.id,'secondary'):'')+'</div><div class="material" hidden></div></article>';
 }
 function toggleMaterial(b,id){
@@ -1288,7 +1291,7 @@ const foodName=s=>Object.hasOwn(synonyms,s.trim())?synonyms[s.trim()]:s.trim();
 const quickUnits={g:'克',kg:'千克',公斤:'千克',ml:'毫升'};
 const shortcuts={'番茄':'番茄 400克','鸡蛋':'鸡蛋 3个','豆腐':'豆腐 1块','小青菜':'小青菜 1把','鸡胸肉':'鸡胸肉 300克','土豆':'土豆 300克'};
 const drafts=new Map();
-let explore=false,editList=false,limit=12;
+let explore=false,limit=12;
 // 先识别食材，再读取其前后的数量，避免把“五花肉”“上海青”拆开。
 Object.assign(synonyms,{青菜:'小青菜',大葱:'葱',小葱:'葱',洋柿子:'番茄',洋芋:'土豆',马铃薯:'土豆',圆葱:'洋葱',鸡子:'鸡蛋',番薯:'红薯',包心菜:'包菜',千张:'豆皮',豆腐皮:'豆皮',鲜面条:'手工面',手擀面:'手工面',面条:'干面条',白米:'大米',排骨:'猪排骨',瘦肉:'猪瘦肉',白菜:'大白菜',大虾:'鲜虾',鸡翅:'鸡翅中',茄瓜:'茄子',柿子椒:'青椒'});
 const portion={小青菜:{棵:80,颗:80},蒜:{颗:4,头:45,个:45},葱:{把:100,根:40},香菜:{根:8},土豆:{个:180},茄子:{根:200},香菇:{朵:18,个:18},鸡翅中:{个:45},鸡胸肉:{块:200},豆腐:{盒:300},牛奶:{盒:250,杯:240,袋:250},手工面:{份:150,把:150},干面条:{把:100,份:100},大米:{杯:150,碗:160},鲜虾:{只:20},虾仁:{个:12},红薯:{个:180},黄瓜:{条:180},鸡蛋:{颗:50},蒜苗:{把:150}};
@@ -1386,12 +1389,18 @@ function readFoods(text){
  if(skipped.length)notify('未计入：'+skipped.join('、').slice(0,50));
  return [...basket.values()];
 }
+function showResults(){
+ const heading=$('.resultTop');
+ heading?.scrollIntoView({block:'start'});
+}
 function submitFoods(){
+ if(state.stock.length&&!$('#stockText').value.trim())return showResults();
  let added;
  try{added=readFoods($('#stockText').value)}catch(error){$('#listError').textContent=error.message;return}
  state.stock.push(...added);
- drafts.delete(soloKey());editList=false;limit=12;
- updateSchedules(()=>plan(false,true));render();scrollTo(0,0);
+ drafts.delete(soloKey());limit=12;
+ updateSchedules(()=>plan(false,true));render();
+ showResults();
 }
 function foodIcon(k){
  const marks={
@@ -1439,16 +1448,16 @@ function byStock(){
  return candidates.filter(({d})=>{const id=canon(d);if(seen.has(id))return false;seen.add(id);return true});
 }
 function stockCard({d,gap,n}){
- return '<article class="wish rec" data-id="'+esc(d.id)+'"><div class="between"><h3>'+esc(d.name)+'</h3>'+feedback(d)+'</div>'+
+ return '<article class="wish rec" data-id="'+esc(d.id)+'"><div class="between"><h3>'+esc(d.name)+'</h3>'+fav(d)+'</div>'+
  (n?'<p class="status hot">还缺 '+amount(gap)+'</p>':'<p class="status ready">食材齐全 · 够做 '+d.people+' 人份</p>')+
- '<p>'+amount(d.main)+'</p>'+tags(d,true)+'<details><summary>用料及做法</summary>'+details(d)+'</details></article>';
+ '<p>'+amount(d.main)+'</p>'+tags(d,true)+recipeTools(d)+'</article>';
 }
 function stockResults(){
  const matches=byStock(),ready=matches.filter(c=>!c.n).length;
  const unknown=state.stock.filter(f=>f.k!=='手工面'&&!book.some(r=>names(r).includes(f.k))).map(f=>esc(f.k));
  const conflicts=book.filter(d=>state.stock.some(f=>f.purpose===d.name)&&!permitted(d)&&!isBlocked(d.id));
  const note=conflicts.map(d=>'<p class="small">'+esc(d.name)+(d.heat>state.heat?'为'+levels[d.heat]+'，当前最高选了'+levels[state.heat]:'不符合当前饮食限制')+'。</p>').join('');
- return '<div class="between resultTop"><h2>够做 '+ready+' 道 · '+state.people+' 人份</h2>'+btn('prefs',icon('settings')+'口味与忌口')+'</div>'+
+ return '<div class="between resultTop"><h2>够做 '+ready+' 道 · '+state.people+' 人份</h2>'+btn('viewMenu',icon('menu',17)+'查看餐单','','primary')+'</div>'+
  '<p class="small">每道菜单独计算，已扣除本期做过的菜。</p>'+note+
  (unknown.length?'<p class="small">暂未匹配菜谱：'+unknown.join('、')+'</p>':'')+
  (matches.length?'<div class="recgrid matches">'+matches.slice(0,limit).map(stockCard).join('')+'</div>':'<div class="wish">暂时没有符合条件的菜。试试添加其他主料，或到「更多灵感」浏览菜谱。</div>')+
@@ -1458,9 +1467,9 @@ function finderView(advance=false){
  const modes='<div class="segment mode">'+btn('finder','按食材找菜','','','aria-pressed="'+!explore+'"')+btn('explore','更多灵感','','','aria-pressed="'+explore+'"')+'</div>';
  if(explore)return modes+discoverView(advance);
  const has=state.stock.length>0;
- const summary=has?'<div class="between"><h2>我的食材</h2>'+btn('moreFood',editList?'收起':icon('plus')+'添加食材','','secondary')+'</div>'+
+ const summary=has?'<h2>我的食材</h2>'+
  '<div class="stockTags">'+state.stock.map(f=>btn('food',esc(f.k)+' '+(f.estimated&&units[f.u]?'约 ':'')+f.q+esc(f.u)+(!units[f.u]?'<span>约 '+round(f.q*f.factor)+'克</span>':'')+(f.purpose?'<span>做'+esc(f.purpose)+'</span>':''),f.k)).join('')+'</div>':'';
- return modes+summary+(!has||editList?foodForm():'')+(has?stockResults():'')+
+ return modes+summary+foodForm()+(has?stockResults():'')+
  '<div class="privacy"><span>'+(stored?'食材和偏好仅保存在此浏览器':'当前只能临时保存，关闭页面后可能丢失。')+'</span>'+
  btn('basket',icon('stock')+'管理菜篮子')+(/^https?:$/.test(location.protocol)?btn('shareSite',icon('link')+'复制链接'):'')+'</div>';
 }
@@ -1722,9 +1731,9 @@ function choose(i,d,kind){
  const sections=[false,true].map(lack=>'<h3 class="'+(lack?'need':'good')+'">'+(lack?'还缺食材':'食材齐全')+'</h3>'+
  (pending.map(({x,miss},j)=>{
    if(Boolean(keys(miss).length)!==lack)return '';
-   return '<div class="wish"><div class="between"><strong>'+esc(x.name)+'</strong>'+feedback(x)+'</div>'+tags(x)+
+   return '<div class="wish"><div class="between"><strong>'+esc(x.name)+'</strong>'+fav(x)+'</div>'+tags(x)+
     (lack?'<div class="need"><strong>缺 '+amount(miss)+'</strong></div>':'')+
-    '<details><summary>用料及做法</summary>'+details(x)+'</details>'+
+    recipeTools(x)+
     (lack?btn('basket','去补录食材','','secondary'):btn('pick',d?'换这道':'加入这道',j,'primary'))+'</div>';
  }).join('')||'<small>当前偏好下暂无其他同类选择。</small>')).join('');
  show(d?'换一道 · '+match:'加一道 · '+match,(d?'':(['配菜','汤品','饮品','主菜','面食','早饭','米饭','鲜果'].map(t=>btn('type',t,t,t===match?'secondary':'')).join('')))+
@@ -1767,11 +1776,11 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-act]');if(!b)return;
  const {act,k}=b.dataset,d=byUid(k);
  switch(act){
- case 'nav':if(k==='discover'&&page!=='discover'){explore=false;editList=!!drafts.get(soloKey());positions.discover=0}return navigate(k);
+ case 'nav':if(k==='discover'&&page!=='discover'){explore=false;positions.discover=0}return navigate(k);
  case 'explore':case 'finder':explore=act==='explore';return drawPages();
  case 'shortcut':return insertFood(k);
  case 'findFood':return submitFoods();
- case 'moreFood':editList=!editList;return drawPages();
+ case 'viewMenu':positions.menu=0;return navigate('menu');
  case 'seeMore':limit+=12;return drawPages();
  case 'shareSite':return shareSite();
  case 'filter':category=k;return drawPages();
@@ -1813,7 +1822,7 @@ document.addEventListener('click',e=>{
  case 'overview':return overview();
  case 'basket':return basket();
  case 'food':return editFood(k);
- case 'bulkEntry':explore=false;editList=true;navigate('discover');$('#stockText').focus();return;
+ case 'bulkEntry':explore=false;navigate('discover');$('#stockText').focus();return;
  case 'newFood':return editFood('',k);
  case 'saveFood':return changeFood(false);
  case 'removeFood':return changeFood(true);
