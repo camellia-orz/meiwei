@@ -300,17 +300,14 @@ button[data-act=ban],.rec .compact button[data-act=ban],.dish .actions button[da
 body{font-size:16px}
 .finder{background:#e4eedb;border-radius:24px;padding:clamp(15px,3vw,26px);position:relative;overflow:hidden}
 .finder h2{font:800 clamp(23px,4vw,32px)/1.34 "STSong","SimSun",serif;letter-spacing:1px}
-.finder .art{width:29%;max-width:155px;position:absolute;right:3%;top:6px}
-.finder .intro{width:70%;min-height:88px}
-.finder .intro p{margin:6px 0 16px;font-size:14px;color:#48604e}
+.finder .art{width:26%;max-width:124px;position:absolute;right:4%;top:0}
+.finder .intro{display:flex;align-items:center;width:70%;min-height:74px;padding-bottom:14px}
 #stockText{position:relative;display:block;resize:vertical;padding:14px 16px;line-height:1.7;min-height:96px;border:1px solid #ceddc6;border-radius:15px;box-shadow:0 2px 5px #40553609}
-#stockText::placeholder{color:#737e76}
+#stockText::placeholder{color:#a4afa8;font-size:13px;opacity:1}
 .shortcuts{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 18px}
 .shortcuts button{background:#ffffffbf;border-radius:24px;min-height:36px;padding:4px 11px;font-size:14px;font-weight:500}
 .finder .primary{width:100%;min-height:50px;font-size:17px}
-.finder .between{margin-bottom:10px}
-.finder .between button{padding-inline:2px;font-size:14px}
-.finder .between small{font-size:14px}
+.shortcuts button[data-act="prefs"]{margin-left:auto;background:transparent;padding-inline:2px}
 .finder .hot:not(:empty){margin-bottom:12px;font-size:14px;font-weight:600}
 .privacy{font-size:13px;text-align:center;color:var(--soft);margin:14px auto;line-height:1.8}
 .privacy button{padding:0 6px;min-height:32px;text-decoration:underline;text-underline-offset:3px}
@@ -327,8 +324,8 @@ body{font-size:16px}
 .matches summary{justify-content:space-between}
 .mode{margin:0 0 16px;max-width:100%}
 #dock button{font-size:14px}
-@media(max-width:460px){.finder .art{top:12px;right:1%;width:31%}.finder .intro p{max-width:14em}.finder .intro{min-height:78px}.finder .between small{font-size:13px}.shortcuts{margin-bottom:6px}.shortcuts button{padding-inline:9px}.finder .between{flex-wrap:wrap;gap:2px}.finder .between button{min-height:34px}.finder .intro p{margin-bottom:10px}}
-@media(max-width:355px){.finder h2{font-size:21px}.finder .art{width:29%}.resultTop h2{font-size:18px}.finder .intro p{font-size:13px}}
+@media(max-width:460px){.finder .art{top:4px;right:3%;max-width:94px}.finder .intro{min-height:63px}.shortcuts{margin-bottom:12px}.shortcuts button{padding-inline:9px}}
+@media(max-width:355px){.finder h2{font-size:21px}.resultTop h2{font-size:18px}}
 </style>
 </head>
 <body>
@@ -590,7 +587,8 @@ function restore(){
  if(sharedStock){state.stock=sharedStock.stock;state.demo=sharedStock.demo}
  Object.assign(state,shared());
  if(!previous&&members().length>1)state.people=members().length;
- if(!previous)plan();else updateSchedules(()=>{if(stockChanged||needsRepair())plan(false,true)});
+ if(!previous)plan();else updateSchedules(()=>{if(stockChanged||!state.mainOnlyStock||needsRepair())plan(false,true)});
+ state.mainOnlyStock=true;
 }
 function save(){
  state.lastPrefs=structuredClone(current().prefs);
@@ -633,9 +631,10 @@ function accountName(id){
 }
 function inventory(){return Object.fromEntries(state.stock.map(f=>[f.k,round(f.q*f.factor)]))}
 const sum=(arr,fn=x=>x)=>arr.reduce((s,x)=>s+fn(x),0);
-function quantities(ds){
+// 库存只核对主料，营养估算仍按完整配方计算。
+function quantities(ds,includeSpices=false){
  const q={};
- for(const d of ds)for(const [k,g] of entries({...d.main,...d.spice}))q[k]=round((q[k]||0)+g);
+ for(const d of ds)for(const [k,g] of entries(includeSpices?{...d.main,...d.spice}:d.main))q[k]=round((q[k]||0)+g);
  return q;
 }
 function spend(left,q){
@@ -673,7 +672,7 @@ function prepare(r){
 }
 function energy(ds){
  let kcal=0,unknown=[];
- for(const [k,g] of entries(quantities(ds))){
+ for(const [k,g] of entries(quantities(ds,true))){
   const value=foods[k]?.[0];
   if(Number.isFinite(value))kcal+=value*g/100;else unknown.push(k);
  }
@@ -1052,7 +1051,7 @@ Object.assign(icons,{
  mine:icons.user,settings:'M3 6h9m4 0h5M3 12h3m4 0h11M3 18h11m4 0h3M12 4v4m-6 2v4m8 2v4',
  list:'M4 5h16v14H4zM8 10h8M8 14h6'
 });
-const tabs={menu:'餐单',discover:'推荐',stock:'菜篮子',mine:'我的'};
+const tabs={discover:'推荐',menu:'餐单',stock:'菜篮子',mine:'我的'};
 let page='discover',category='全部';
 const positions={};
 function navigate(target){
@@ -1196,7 +1195,7 @@ function appendDish(i){
 const synonyms={西红柿:'番茄',西蓝花:'西兰花',上海青:'小青菜',小白菜:'小青菜',卷心菜:'包菜',圆白菜:'包菜',花菜:'菜花',大蒜:'蒜',蒜瓣:'蒜',菜油:'菜籽油',香油:'芝麻油',食盐:'盐',白糖:'糖',生姜:'姜',鸡胸:'鸡胸肉',瘦猪肉:'猪瘦肉',挂面:'干面条',生米:'大米'};
 const foodName=s=>Object.hasOwn(synonyms,s.trim())?synonyms[s.trim()]:s.trim();
 const quickUnits={g:'克',kg:'千克',公斤:'千克',ml:'毫升'};
-const shortcuts={'番茄':'番茄 400克','鸡蛋':'鸡蛋 3个','豆腐':'豆腐 1块','小青菜':'小青菜 1把','蒜':'蒜 3瓣','油和盐':'菜籽油 50克，盐 10克'};
+const shortcuts={'番茄':'番茄 400克','鸡蛋':'鸡蛋 3个','豆腐':'豆腐 1块','小青菜':'小青菜 1把','鸡胸肉':'鸡胸肉 300克','土豆':'土豆 300克'};
 const drafts=new Map();
 let explore=false,editList=false,limit=12;
 function readFoods(text){
@@ -1223,11 +1222,10 @@ function submitFoods(){
  updateSchedules(()=>plan(false,true));render();scrollTo(0,0);
 }
 function foodForm(){
- const quick=entries(shortcuts).filter(([k])=>!state.stock.some(f=>k===f.k||k==='油和盐'&&['菜籽油','盐'].includes(f.k)));
- return '<section class="finder"><div class="intro"><h2>'+(state.stock.length?'再添点食材':'冰箱里有什么？')+'</h2><p>填好数量，看看能做什么菜。</p></div>'+basketArt+
- '<textarea id="stockText" aria-label="食材和数量" rows="3" maxlength="1800" placeholder="番茄 400克，鸡蛋 3个，豆腐 1块&#10;菜籽油 50克，盐 10克">'+esc(drafts.get(soloKey())||'')+'</textarea>'+
- '<div class="shortcuts">'+quick.map(([k,v])=>btn('shortcut',icon('plus',14)+k,v)).join('')+'</div>'+
- '<div class="between"><small>油盐也要填，数量可改</small>'+btn('prefs',icon('settings')+'口味与忌口')+'</div>'+
+ const quick=entries(shortcuts).filter(([k])=>!state.stock.some(f=>k===f.k));
+ return '<section class="finder"><div class="intro"><h2>'+(state.stock.length?'再添点食材':'冰箱里有什么？')+'</h2></div>'+basketArt+
+ '<textarea id="stockText" aria-label="食材和数量" rows="3" maxlength="1800" placeholder="番茄 400克，鸡蛋 3个，豆腐 1块">'+esc(drafts.get(soloKey())||'')+'</textarea>'+
+ '<div class="shortcuts">'+quick.map(([k,v])=>btn('shortcut',icon('plus',14)+k,v)).join('')+btn('prefs',icon('settings')+'口味与忌口')+'</div>'+
  '<div id="listError" role="alert" class="hot"></div>'+btn('findFood','按 '+state.people+' 人份推荐','','primary')+'</section>';
 }
 document.addEventListener('input',e=>{
@@ -1265,7 +1263,7 @@ function stockResults(){
  const matches=byStock(),ready=matches.filter(c=>!c.n).length;
  const unknown=state.stock.filter(f=>!book.some(r=>names(r).includes(f.k))).map(f=>esc(f.k));
  return '<div class="between resultTop"><h2>够做 '+ready+' 道 · '+state.people+' 人份</h2>'+btn('prefs',icon('settings')+'口味与忌口')+'</div>'+
- '<p class="small">每道菜单独计算，已扣除本期做过的菜。想一起做几道，可在「餐单」查看搭配。</p>'+
+ '<p class="small">每道菜单独计算，已扣除本期做过的菜。</p>'+
  (unknown.length?'<p class="small hot">菜谱库暂未匹配 '+unknown.join('、')+'，可点食材修改名称。</p>':'')+
  (matches.length?'<div class="recgrid matches">'+matches.slice(0,limit).map(stockCard).join('')+'</div>':'<div class="wish">暂时没有符合条件的菜。试试添加其他主料，或到「更多灵感」浏览菜谱。</div>')+
  (matches.length>limit?btn('seeMore','再看一些菜谱','','secondary'):'');
@@ -1335,7 +1333,7 @@ function capacity(){
 function render(){
  save();
  $('#people').innerHTML=icon('user')+state.people+' 人份'+icon('down',14);
- $('#basket').innerHTML='<div><strong>'+capacity()+(state.demo?' <small>示例</small>':'')+'</strong><span>'+groups.map(g=>g+' '+state.stock.filter(f=>f.g===g).length).join('　·　')+'</span><em>管理食材和调料 '+icon('next',14)+'</em></div>'+basketArt;
+ $('#basket').innerHTML='<div><strong>'+capacity()+(state.demo?' <small>示例</small>':'')+'</strong><span>'+groups.map(g=>g+' '+state.stock.filter(f=>f.g===g).length).join('　·　')+'</span><em>管理食材 '+icon('next',14)+'</em></div>'+basketArt;
  $('#band').innerHTML=btn('accounts',icon('user',15)+members().map(a=>esc(a.name)).join('、')+icon('down',13))+btn('prefs','定制偏好 · '+levels[state.heat]+icon('next',13));
  drawPages();
  const list=dayList(state.day);
@@ -1364,7 +1362,7 @@ function overview(){
  (i<state.covered?'<small>'+meals.map((m,j)=>esc((state.slots[i*3+j]||[]).find(d=>!d.extra&&['主菜','早饭','面食'].includes(d.kind))?.name||'待选')).join(' ｜ ')+'</small>':'查看搭配'),i,'choice')).join(''),btn('basket','剩余食材')+btn('basis','估算说明','','primary'));
 }
 function basis(){
- show('估算说明','<p>按可食重量和每百克营养含量估算，包含主食、用油和调味汁。人均按各道菜的实际份数折算。米和面按生米、干面计，干面钠含量请以包装为准。</p><h3>饮食提示</h3><p>适龄提示只考虑一般口味和质地。过敏原未识别不代表没有，复合调料、包装食品和交叉接触请另核对。个人需要与年龄、活动量等有关，未针对婴幼儿或医疗饮食设计。</p><h3>本期每百克估值</h3>'+keys(quantities(active())).map(density).join(''));
+ show('估算说明','<p>按可食重量和每百克营养含量估算，包含主食、用油和调味汁。人均按各道菜的实际份数折算。米和面按生米、干面计，干面钠含量请以包装为准。</p><h3>饮食提示</h3><p>适龄提示只考虑一般口味和质地。过敏原未识别不代表没有，复合调料、包装食品和交叉接触请另核对。个人需要与年龄、活动量等有关，未针对婴幼儿或医疗饮食设计。</p><h3>本期每百克估值</h3>'+keys(quantities(active(),true)).map(density).join(''));
 }
 function stockView(){
  const left=remaining();
