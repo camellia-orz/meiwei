@@ -252,6 +252,19 @@ main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 .collections button{flex-direction:column;align-items:flex-start;background:#fff;border:1px solid #ebe8de;padding:16px;gap:6px;border-radius:18px}
 .collections button:first-child svg{color:#c44b2d}
 .collections small{font-weight:400}
+.pastMenu{background:white;border:1px solid var(--line);border-radius:17px;overflow:hidden;margin-bottom:12px}
+.pastMenu>summary{padding:14px;font-size:15px;cursor:pointer;font-weight:650}
+.pastMenu>summary small{display:block;font-weight:400;margin:5px 0 0 16px}
+.pastMenu>summary span{display:block;font-size:13px;color:#506752;font-weight:400;margin:6px 0 0 16px}
+.pastMeal{padding:10px 13px 0;background:#f3f7ee}
+.pastMeal h4{margin:0 0 7px;font-size:14px}
+.pastDish{padding:10px 0;border-top:1px solid var(--line)}
+.pastDish summary{font-weight:600;cursor:pointer;line-height:1.7;overflow-wrap:anywhere}
+.pastDish summary small{font-weight:400}
+.pastDish .facts{margin:6px 0}
+.pastDish button{min-height:38px;font-size:14px}
+.pastDish .hot{display:block}
+#sheet button[data-act=history]{color:var(--ink);background:var(--mint);padding-inline:12px;margin:0 6px 8px 0}
 .personRow{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:5px;padding:9px 0}
 .personRow label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;overflow-wrap:anywhere}
 .personRow small{display:block}
@@ -627,7 +640,20 @@ function writeLocal(key,data){
  try{localStorage.setItem(key,JSON.stringify(data))}catch{stored=false}
 }
 const defaults=()=>({priority:setup.priority||'家常均衡',likes:setup.likes||'',cuts:setup.cuts||[],goal:setup.goal||0,taste:setup.taste,heat:setup.heat,rich:setup.rich??1,sour:setup.sour??1,sweet:setup.sweet??1,avoid:setup.avoid,allergy:[...setup.allergy],audience:setup.audience});
-const accounts=readLocal(profilesKey)||{active:'me',list:[{id:'me',name:'我',prefs:defaults()}]};
+function newVisitor(){
+ const id=uid();
+ return {active:id,list:[{id,name:'我',prefs:defaults()}]};
+}
+const accounts=readLocal(profilesKey)||newVisitor();
+// 不同标签页可各自选择用餐档案。
+function rememberVisitor(){
+ try{sessionStorage.setItem(profilesKey+':active',accounts.active)}catch{}
+}
+try{
+ const selected=sessionStorage.getItem(profilesKey+':active');
+ if(accounts.list.some(a=>a.id===selected))accounts.active=selected;
+}catch{}
+rememberVisitor();
 const current=()=>accounts.list.find(a=>a.id===accounts.active);
 const members=()=>[current(),...accounts.list.filter(a=>a!==current()&&current().party?.includes(a.id))];
 const personalized=()=>current().personalized!==false;
@@ -654,7 +680,31 @@ function shared(){
 const soloKey=()=>setup.key+':person:'+accounts.active;
 const stateKey=()=>soloKey()+(members().length>1?':group:'+members().slice(1).map(a=>a.id).sort().join(','):'');
 const stockKey=()=>soloKey()+':basket';
+const historyKey=()=>soloKey()+':menus';
+let menuLog=[],lastMenu='';
+function readHistory(){
+ menuLog=readLocal(historyKey())||[];
+ lastMenu=menuLog.length?JSON.stringify(menuLog[0].menu):'';
+}
+function rememberMenu(){
+ if(state.demo||!active().length)return;
+ const slots=entries(state.slots).filter(([,ds])=>ds.length).map(([i,ds])=>
+  [+i,ds.map(({uid,pin,done,extra,...recipe})=>recipe)]);
+ const menu={days:state.days,people:state.people,slots};
+ const signature=JSON.stringify(menu);
+ if(signature===lastMenu)return;
+ lastMenu=signature;
+ menuLog.unshift({at:Date.now(),menu});
+ menuLog.length=Math.min(menuLog.length,30);
+ writeLocal(historyKey(),menuLog);
+}
+function refreshRecommendations(){
+ rounds.clear();rankCache=new WeakMap();lastEstimate=undefined;
+ limit=12;category='全部';positions.discover=0;
+}
 function restore(){
+ readHistory();
+ refreshRecommendations();
  const previous=readLocal(stateKey());
  const sharedStock=readLocal(stockKey())||readLocal(soloKey());
  state=previous||initial();
@@ -667,6 +717,7 @@ function restore(){
  state.partialMeals=true;
 }
 function save(){
+ rememberMenu();
  state.lastPrefs=structuredClone(current().prefs);
  writeLocal(stateKey(),state);
  writeLocal(stockKey(),{stock:state.stock,demo:state.demo});
@@ -693,7 +744,8 @@ function applyTable(){
 }
 function switchTo(id){
  if(!accounts.list.some(a=>a.id===id))return;
- accounts.active=id;writeLocal(profilesKey,accounts);
+ accounts.active=id;rememberVisitor();writeLocal(profilesKey,accounts);
+ pending=[];original=null;explore=false;
  expanded.clear();category='全部';for(const k of keys(positions))delete positions[k];
  restore();finish(members().map(a=>a.name).join('、')+' · '+state.people+' 人份');
 }
@@ -834,6 +886,7 @@ function isBlocked(id){return members().some(a=>a.blocked?.[id])}
 function isSaved(id){return !!current().saved?.[id]}
 
 function changeList(d,ban){
+ refreshRecommendations();
  const owner=current();owner.saved??={};owner.blocked??={};
  const list=ban?owner.blocked:owner.saved;
  if(list[d.id])delete list[d.id];
@@ -1062,6 +1115,7 @@ function plan(reset=false,stable=false){
 
 // 内嵌插画与图标，离线打开时同样可用。
 const icons={
+  history:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2',
   user:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21a8 8 0 0 1 16 0',
   next:'m9 5 7 7-7 7',down:'m5 9 7 7 7-7',up:'m5 15 7-7 7 7',
   plus:'M5 12h14M12 5v14',close:'M6 6l12 12M6 18 18 6',check:'m5 12 5 5 9-10',
@@ -1177,6 +1231,7 @@ function lookup(id){
  return pending.find(x=>x.x.id===id&&sheet.open&&sheet.dataset.choices)?.x||active().find(d=>d.id===id)||current().saved?.[id]||current().blocked?.[id]||prepare(book.find(d=>d.id===id));
 }
 function shopping(i){
+ if(!state.stock.length)return '';
  const t=state.tips[i];if(!t)return '';
  const has=keys(t.buy).length,available=dayList(i).some(d=>!d.done);
  const missing=t.list.some((ds,j)=>!ds&&!isMeal(state.slots[i*3+j]||[]));
@@ -1215,11 +1270,12 @@ function tasteLine(){
 function mineView(){
  const owner=current(),p=personal();
  return '<div class="profile"><div class="avatar">'+esc(Array.from(owner.name)[0])+'</div><div class="flex">'+
- btn('rename',esc(owner.name)+icon('edit',15),owner.id,'nick')+'<small>'+esc(p.audience)+'</small></div>'+btn('accounts','用餐人 '+icon('plus',16),'','ghost')+'</div>'+
- btn('accounts',icon('user')+'<span class="flex">'+members().map(a=>esc(a.name)).join('、')+'</span>一起用餐'+icon('next',15),'','dining')+
+ btn('rename',esc(owner.name)+icon('edit',15),owner.id,'nick')+'<small>'+esc(p.audience)+'</small></div>'+btn('createUser',icon('plus',16)+'新用户','','ghost')+'</div>'+
+ btn('accounts',icon('user')+'<span class="flex">'+members().map(a=>esc(a.name)).join('、')+'</span>'+(accounts.list.length>1?'切换用户 · 一起用餐':'一起用餐')+icon('next',15),'','dining')+
  '<h3>饮食偏好</h3>'+rowAction('prefs','口味、忌口与过敏原',[...p.tastes,levels[p.heat],p.avoid,...p.allergy,p.extraAllergy].filter(Boolean).join(' · '),'settings')+
  btn('togglePersonal',icon('discover',21)+'<div class="flex">个性化推荐<small>'+(personalized()?'依据口味、收藏和黑名单':'均衡推荐')+'</small></div><span class="switch"></span>','','foodLine route','role="switch" aria-checked="'+personalized()+'" aria-label="个性化推荐"')+
- '<h3>我的菜谱</h3><div class="collections">'+btn('shelf',heart(true)+'<b>我的收藏</b><small>'+keys(owner.saved||{}).length+' 道</small>')+
+ '<h3>我的菜谱</h3>'+rowAction('history','历史菜单',menuLog.length?menuLog.length+' 份菜单':'暂无记录','history')+
+ '<div class="collections">'+btn('shelf',heart(true)+'<b>我的收藏</b><small>'+keys(owner.saved||{}).length+' 道</small>')+
  btn('shelf',icon('block',20)+'<b>黑名单</b><small>'+keys(owner.blocked||{}).length+' 道</small>','ban')+'</div>'+
  (stored?'':'<p class="small">浏览器仅支持临时保存</p>');
 }
@@ -1470,6 +1526,7 @@ function mergeFood(basket,item){
  if(item.purpose)old.purpose=item.purpose;
 }
 function addPurchases(items){
+ refreshRecommendations();
  const basket=new Map(state.stock.map(f=>[f.k,f]));
  for(const item of items)mergeFood(basket,item);
  state.stock=[...basket.values()];
@@ -1626,7 +1683,7 @@ function byStock(){
   const coverage=sum(main,k=>Math.min(1,Math.max(0,left[k]||0)/d.main[k]))/main.length;
   candidates.push({d,gap,n:keys(gap).length,coverage,score:preferenceScore(d),wish:state.stock.some(f=>f.purpose===d.name),hits:matched.length});
  }
- candidates.sort((a,b)=>a.n-b.n||Number(b.wish)-Number(a.wish)||b.coverage-a.coverage||b.hits-a.hits||b.score-a.score);
+ candidates.sort((a,b)=>a.n-b.n||Number(b.wish)-Number(a.wish)||b.coverage-a.coverage||b.score-a.score||b.hits-a.hits);
  return candidates.filter(({d})=>{const id=canon(d);if(seen.has(id))return false;seen.add(id);return true});
 }
 function stockCard({d,gap,n}){
@@ -1704,8 +1761,8 @@ function capacity(){
   lastEstimate={key,value,route:paths[0].picks.map(b=>JSON.stringify(b.q))};return value;
  }finally{state=original}
 }
-function render(){
- save();
+function render(persist=true){
+ if(persist)save();
  $('#people').innerHTML=icon('user')+state.people+' 人份'+icon('down',14);
  $('#basket').innerHTML='<div><strong>'+capacity()+(state.demo?' <small>示例</small>':'')+'</strong><span>'+groups.map(g=>g+' '+state.stock.filter(f=>f.g===g).length).join('　·　')+'</span><em>管理食材 '+icon('next',14)+'</em></div>'+basketArt;
  $('#band').innerHTML=btn('accounts',icon('user',15)+members().map(a=>esc(a.name)).join('、')+icon('down',13))+btn('prefs','定制偏好 · '+levels[state.heat]+icon('next',13));
@@ -1777,7 +1834,7 @@ function changeFood(remove){
   state.stock.push(f);
   if(!oldKey)recordPurchases([f]);
  }
- updateSchedules(()=>plan(false,true));finish();
+ refreshRecommendations();updateSchedules(()=>plan(false,true));finish();
 }
 const allergyOptions=['蛋','奶','大豆','小麦','燕麦','甲壳类','贝类','芝麻','花生','坚果','鱼','软体动物'];
 
@@ -1804,7 +1861,7 @@ function needsRepair(){
  return [...all(),...state.tips.flatMap(t=>t?.list.flat()||[])].some(d=>d&&!d.done&&!permitted(d));
 }
 function likedFoods(p){
- return p.likes.split(/[，、,；;\s]+/).filter(Boolean).map(k=>k.replace(/番茄/g,'西红柿'));
+ return splitTerms(p.likes).map(foodName);
 }
 function matchInfo(d,p=state){
  if(!personalized())return {points:0,reasons:[]};
@@ -1893,7 +1950,7 @@ function preferences(rebuild=false){
  if($('#otherFlag').checked&&!splitTerms($('#otherAllergy').value).length)return warn('请填写其他过敏原。');
  const resize=people!==state.people;
  current().prefs=formPrefs();Object.assign(state,shared(),{people});
- writeLocal(profilesKey,accounts);rounds.clear();
+ writeLocal(profilesKey,accounts);refreshRecommendations();
  updateSchedules(()=>{if(resize||needsRepair())plan(resize,!resize)});
  if(rebuild)plan(false);
  finish(!stored?'当前仅临时保存':rebuild?'本期已重排':'已保存偏好');
@@ -2001,9 +2058,63 @@ function saveOwn(id,placeNow){
  if(placeNow)return place(dish);
  customForm(recipe.id);notify(stored?'菜谱已保存':'本次临时保存');
 }
-let pending=[],slot,original;
+// 历史只读。复用时重算份量，保留用户写下或编辑过的配方。
+function pastRecipe(saved){
+ const recipe=book.find(r=>r.id===saved.id);
+ if(recipe&&!saved.custom&&!saved.edited)return prepare(recipe);
+ const scale=items=>Object.fromEntries(entries(items).map(([k,g])=>[k,round(g*state.people/saved.people)]));
+ return {...saved,main:scale(saved.main),spice:scale(saved.spice),people:state.people,
+  estimated:saved.people===state.people?saved.estimated:'按当前人数折算'};
+}
+function reuseIssue(d){
+ if(original&&d.kind!==original.kind)return '仅可换同类菜';
+ if(state.slots[slot]?.some(x=>x.id===d.id))return '本餐已有';
+ if(isBlocked(d.id))return '已拉黑';
+ if(!permitted(d))return '不符合当前用餐限制';
+ const need=diff(quantities([d]),remaining(original?.uid));
+ return keys(need).length?'还缺 '+entries(need).map(([k,g])=>k+' '+g+'克').join('、'):'';
+}
+function pastMeals(entry,index,selecting){
+ return entry.slots.map(([i,dishes],j)=>{
+  const title=(entry.days>1?'第 '+(1+Math.floor(i/3))+' 天 · ':'')+meals[i%3];
+  const rows=dishes.map((saved,k)=>{
+   const d=selecting?pastRecipe(saved):saved;
+   const issue=selecting?reuseIssue(d):'';
+   const action=issue?'<small class="hot">'+esc(issue)+'</small>':selecting?
+    btn('reuse',original?'换这道':'加入这道',[index,j,k].join('-'),'secondary','aria-label="'+(original?'换成':'加入')+esc(d.name)+'"'):'';
+   return '<div class="pastDish"><details><summary>'+esc(d.name)+'</summary>'+details(d)+'</details>'+tags(d)+action+'</div>';
+  }).join('');
+  return '<section class="pastMeal"><h4>'+title+'</h4>'+rows+'</section>';
+ }).join('');
+}
+function historyView(selecting){
+ const cards=menuLog.map(({menu,at},index)=>{
+  const date=new Date(at).toLocaleString('zh-CN',{month:'short',day:'numeric',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+  const names=menu.slots.flatMap(([,ds])=>ds.map(d=>d.name));
+  const unique=union(names);
+  const label=esc(unique.slice(0,3).join('、'))+(unique.length>3?'…':'');
+  return '<details class="pastMenu" '+(!index?'open':'')+'><summary>'+esc(date)+
+   '<small>'+menu.days+' 天 · '+menu.people+' 人份 · '+names.length+' 道</small><span>'+label+'</span></summary>'+
+   '<div class="pastContent">'+(!index?pastMeals(menu,index,selecting):'')+'</div></details>';
+ }).join('');
+ show('历史菜单',cards||'<p class="small">暂无历史菜单</p>',selecting?btn('historyBack',original?'返回换菜':'返回加菜','','secondary'):btn('close','关闭','','primary'));
+ sheet.querySelectorAll('.pastMenu').forEach((card,i)=>card.ontoggle=()=>{
+  const body=card.querySelector('.pastContent');
+  if(card.isConnected&&card.open&&!body.childElementCount)body.innerHTML=pastMeals(menuLog[i].menu,i,selecting);
+ });
+}
+function reuseDish(key){
+ const [i,j,k]=key.split('-').map(Number);
+ const saved=menuLog[i]?.menu.slots[j]?.[1][k];
+ if(!saved||original&&(!byUid(original.uid)||byUid(original.uid).done))return warn('餐单已变化，请重新选择。');
+ const d=pastRecipe(saved),issue=reuseIssue(d);
+ if(issue)return warn(issue);
+ place(d);
+}
+let pending=[],slot,original,chosenKind;
 function choose(i,d,kind){
  slot=i;original=d;
+ chosenKind=kind;
  const left=remaining(d?.uid),match=kind||d?.kind||'配菜';
  pending=book.filter(x=>x.kind===match&&x.id!==d?.id&&!state.slots[i]?.some(y=>y.id===x.id)).map(prepare).filter(permitted).map(x=>{
   const miss=diff(quantities([x]),left);
@@ -2018,7 +2129,7 @@ function choose(i,d,kind){
     recipeTools(x)+
     (lack?btn('basket','去补录食材','','secondary'):btn('pick',d?'换这道':'加入这道',j,'primary'))+'</div>';
  }).join('')||'<small>当前偏好下暂无其他同类选择。</small>')).join('');
- show(d?'换一道 · '+match:'加一道 · '+match,(d?'':btn('custom',icon('plus',15)+'自定义')+(['配菜','汤品','饮品','主菜','面食','早饭','米饭','鲜果'].map(t=>btn('type',t,t,t===match?'secondary':'')).join('')))+
+ show(d?'换一道 · '+match:'加一道 · '+match,btn('history',icon('history',16)+'历史菜单','choose')+(d?'':btn('custom',icon('plus',15)+'自定义')+(['配菜','汤品','饮品','主菜','面食','早饭','米饭','鲜果'].map(t=>btn('type',t,t,t===match?'secondary':'')).join('')))+
  sections);sheet.dataset.choices='yes';
 }
 function place(d){
@@ -2076,7 +2187,7 @@ document.addEventListener('click',e=>{
  case 'saveName':return accountName(k);
  case 'refreshFeed':$('#otherView').innerHTML=finderView(true);return;
  case 'ingredients':return toggleMaterial(b,k);
- case 'togglePersonal':current().personalized=!personalized();writeLocal(profilesKey,accounts);rounds.clear();render();return;
+ case 'togglePersonal':current().personalized=!personalized();writeLocal(profilesKey,accounts);refreshRecommendations();render();return;
  case 'mealNut':return show(meals[k%3]+'营养',nutrients(state.slots[k]||[],'总量与人均',true));
  case 'more':return more(d);
  case 'shelf':return library(k==='ban');
@@ -2112,7 +2223,7 @@ document.addEventListener('click',e=>{
  case 'saveFood':return changeFood(false);
  case 'removeFood':return changeFood(true);
  case 'clear':return show('清空示例？','将清除示例清单和这份示例中的手动改动、勾选记录。',btn('basket','取消')+btn('empty','清空示例','','primary'));
- case 'empty':state.demo=false;state.stock=[];state.periods={};state.slots={};state.tips=[];state.references=[];plan();render();return basket();
+ case 'empty':state.demo=false;state.stock=[];state.periods={};state.slots={};state.tips=[];state.references=[];refreshRecommendations();plan();render();return basket();
  case 'period':selectPeriod(+k);break;
  case 'generate':plan(true);notify('仅刷新当前周期，已完成的菜保持不变');break;
  case 'jump':state.day=+k;finish();return navigate('menu');
@@ -2121,6 +2232,9 @@ document.addEventListener('click',e=>{
  case 'tick':d.done=!d.done;if(!d.done&&!permitted(d)){d.pin=false;plan(false,true)}break;
  case 'swap':return choose(locate(k),d);
  case 'add':return choose(+k);
+ case 'history':return historyView(k==='choose');
+ case 'historyBack':return choose(slot,original,chosenKind);
+ case 'reuse':return reuseDish(k);
  case 'custom':return customForm();
  case 'saveOwn':case 'placeOwn':return saveOwn(k,act==='placeOwn');
  case 'removeOwn':return show('删除这份自定义菜谱？','已安排的餐单会保留。',btn('backOwn','取消',k)+btn('deleteOwn','删除',k,'primary'));
@@ -2135,6 +2249,25 @@ document.addEventListener('click',e=>{
  case 'confirmDelete':state.slots[slot]=state.slots[slot].filter(x=>x.uid!==original.uid);plan(false,true);return finish();
  }
  render();
+});
+// 收到其他标签页的更新时只读，不把旧的库存或菜单写回去。
+let syncTimer;
+window.addEventListener('storage',e=>{
+ if(!e.key)return;
+ cache.delete(e.key);
+ if(e.key===profilesKey){
+  const data=readLocal(profilesKey);
+  if(!data?.list?.some(a=>a.id===accounts.active))return;
+  const before=JSON.stringify(members());
+  accounts.list=data.list;
+  if(before===JSON.stringify(members()))return;
+ }else if(![stockKey(),stateKey(),historyKey()].includes(e.key))return;
+ clearTimeout(syncTimer);
+ syncTimer=setTimeout(()=>{
+  for(const k of [stockKey(),stateKey(),historyKey()])cache.delete(k);
+  if(sheet.open&&sheet.querySelector('[data-act=reuse],[data-act=pick],[data-act=historyBack],.pastMenu'))sheet.close();
+  restore();render(false);
+ },60);
 });
 restore();
 render();
