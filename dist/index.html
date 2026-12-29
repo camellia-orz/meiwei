@@ -308,8 +308,6 @@ body{font-size:16px}
 .shortcuts button{position:relative;display:flex;flex-direction:column;gap:4px;background:#ffffffdb;border:1px solid #dce6d6;border-radius:15px;padding:11px 2px 8px;font-size:15px;font-weight:550;scroll-snap-align:start}
 .shortcuts button:focus-visible{outline-offset:-3px}
 .shortcuts button:after{content:'+';position:absolute;right:6px;top:0;color:#648268;font-weight:500;font-size:15px}
-.shortcuts button[data-act=food]:after{content:"✓"}
-.shortcuts button[data-act=food]{border-color:#94b68a}
 .shortcuts button:hover{background:#fff;border-color:#8aa580}
 .shortcuts button span{max-width:96%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .quickTitle{margin:8px 0 5px;min-height:42px;font-size:16px}
@@ -390,6 +388,19 @@ label.pick input[type=checkbox]{margin:0}
 .mode{margin:0 0 16px;max-width:100%}
 #dock button{font-size:14px}
 
+#sheet ::placeholder{font-size:13px;color:#87958c}
+#sheet .recipeGroup{border:0;margin:0;padding:0;min-inline-size:0}
+#sheet .recipeGroup legend{font-weight:600;font-size:14px;padding:0}
+#sheet .recipeGroup .stylePick{margin:5px 0 13px}
+#sheet .recipeGroup span{padding:7px 11px}
+#sheet #recipePreview:not(:empty){margin:-5px 0 12px;display:grid;gap:6px}
+#sheet .recipeToolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#sheet .recipeToolbar button{flex:none}
+#sheet button[data-act=custom]{background:var(--ink);color:white}
+#sheet .recipeBottom{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+#sheet .recipeBottom button{font-size:14px;padding-inline:7px}
+.facts .allergen{max-width:100%;overflow-wrap:anywhere}
+.facts .allergen b{flex:none}
 </style>
 </head>
 <body>
@@ -715,7 +726,30 @@ const dayList=i=>indexes(3).flatMap(j=>state.slots[i*3+j]||[]);
 const active=()=>indexes(state.days).flatMap(dayList);
 const names=d=>keys({...d.main,...d.spice});
 const flour=d=>names(d).some(k=>['馒头','手工面','干面条'].includes(k));
-const allergens=d=>[...new Set(names(d).flatMap(k=>(foods[k]?.[2]||'').split(' ')).filter(Boolean))];
+// 内置配料优先用成分表，自写配料再匹配常见名称。
+const allergyTerms={
+ 蛋:/鸡蛋|鸭蛋|鹅蛋|鹌鹑蛋|皮蛋|咸蛋|蛋黄|蛋清|蛋液|鸡子|^蛋(白)?$/,
+ 奶:/牛奶|牛乳|羊奶|羊乳|奶粉|乳粉|酸奶|奶酪|黄油|奶油|乳清|乳蛋白|炼乳|芝士|奶片|^奶$/,
+ 大豆:/大豆|黄豆|毛豆|黑豆|豆浆|豆乳|豆腐|豆皮|腐竹|豆干|豆豉|生抽|老抽|酱油|豆瓣酱/,
+ 小麦:/小麦|面粉|面条|面包|挂面|馒头|饺子皮|馄饨皮|生抽|老抽|酱油|豆瓣酱/,
+ 燕麦:/燕麦/,甲壳类:/虾|蟹/,贝类:/扇贝|蛤|生蚝|牡蛎|蚝油|青口|贻贝|花甲|蛏|鲍鱼|干贝|贝类/,
+ 芝麻:/芝麻|香油|麻酱/,花生:/花生|落花生/,坚果:/坚果|核桃|杏仁|腰果|榛子|开心果|巴旦木|松子|碧根果|夏威夷果/,
+ 鱼:/鱼|鳕|鲈|三文鱼/,软体动物:/鱿鱼|章鱼|墨鱼|乌贼|八爪鱼|螺肉|软体动物/
+};
+function ingredientAllergies(k){
+ if(Object.hasOwn(foods,k))return splitTerms(foods[k][2]);
+ const text=k.replace(/蒸鱼豉油|鱼香|鱼腥草|鱿鱼|章鱼|墨鱼|八爪鱼|鲍鱼/g,'');
+ return keys(allergyTerms).filter(a=>allergyTerms[a].test(a==='鱼'?text:k));
+}
+const allergens=d=>union(names(d).flatMap(ingredientAllergies));
+function selectedAllergies(d,p){
+ const other=splitTerms(p.extraAllergy);
+ if(!p.allergy.length&&!other.length)return [];
+ const detected=allergens(d);
+ const terms=names(d).flatMap(k=>[k,...splitTerms(foods[k]?.[4])]);
+ return union([...p.allergy.filter(a=>detected.includes(a)),...other.filter(a=>
+  detected.includes(a)||terms.some(k=>k.includes(a))||terms.includes(recipeKey(a)))]);
+}
 const soft=d=>/粥|豆腐汤|番茄烧豆腐|番茄炒蛋|汤面|鸡蛋面|白米饭/.test(d.name)&&!d.heat;
 const rating=d=>d.heat?'成人 · 能接受辣味者':soft(d)?'成人及能咀嚼普通饭菜的学龄儿童 · 可煮软切小':'成人及能咀嚼普通饭菜的学龄儿童 · 按需切小';
 const permitted=d=>allowedFor(!d.people&&d.main.干面条?prepare(d):d,state);
@@ -723,9 +757,10 @@ function allowedFor(d,p){
  if(isBlocked(d.id)||flour(d)&&(p.allergy.some(a=>['蛋','奶'].includes(a))||/蛋|奶/.test(p.avoid)))return false;
  if(d.heat>p.heat||p.softOnly&&!soft(d))return false;
  const who=p.audiences||[p.audience];
+ if(d.ages?.length&&who.some(a=>!d.ages.includes(a)))return false;
  if(who.includes('儿童')&&(d.heat||d.main.熟花生)||who.includes('青少年')&&d.heat>1)return false;
  if(who.includes('孕妇')&&d.spice.料酒)return false;
- if(allergens(d).some(a=>p.allergy.includes(a)))return false;
+ if(selectedAllergies(d,p).length)return false;
  if(flour(d)&&/蛋|奶/.test(p.extraAllergy||''))return false;
  const terms=(p.avoid+"、"+(p.extraAllergy||"")).split(/[，、,；;\s]+/).map(x=>x.replace(/^(不吃|不要|忌)/,'')).filter(Boolean);
  const text=[d.name.replace('（去蛋版）',''),...names(d).flatMap(k=>[k,foods[k]?.[4]||'',foods[k]?.[2]||'',foods[k]?.[1]==='shrimp'?'海鲜':''])].join(' ');
@@ -1083,17 +1118,20 @@ const byUid=uid=>all().find(d=>d.uid===uid);
 const locate=uid=>Number(keys(state.slots).find(i=>state.slots[i].some(d=>d.uid===uid)));
 const amount=q=>entries(q).map(([k,n])=>'<span class="amount">'+esc(k)+' '+n+'克</span>').join('');
 
-function tags(d,rec=false){
- const allergy=allergens(d);
- const age=d.heat>1?'成人 · 能吃辣':d.heat?'青少年及成人':soft(d)?'学龄起 · 偏软':'学龄起 · 普通饮食';
- const showAllergy=rec?allergy.filter(a=>state.allergy.includes(a)||splitTerms(state.extraAllergy).includes(a)):allergy;
- const caution=rec&&state.allergy.some(a=>['芝麻','花生','坚果'].includes(a))&&names(d).some(k=>/豆瓣酱|汤料|辣椒油|芝麻酱/.test(k))?'核对酱料中的'+state.allergy.filter(a=>['芝麻','花生','坚果'].includes(a)).join('、'):'';
- return '<div class="facts"><span><b>口味</b>'+esc(d.taste)+' · '+levels[d.heat]+'</span><span><b>适龄</b>'+age+'</span>'+
- (rec&&!showAllergy.length&&!caution?'':'<span class="allergen"><b>过敏原</b>'+(showAllergy.length?showAllergy.map(esc).join('、'):caution||'未识别')+'</span>')+'</div>';
+function allergyBadge(d){
+ const hits=selectedAllergies(d,state);
+ return hits.length?'<span class="allergen"><b>过敏原</b>'+hits.map(esc).join('、')+'</span>':'';
+}
+function tags(d){
+ const age=d.custom?(d.ages.join('、')||'不限'):d.heat>1?'成人 · 能吃辣':d.heat?'青少年及成人':soft(d)?'学龄起 · 偏软':'学龄起 · 普通饮食';
+ return '<div class="facts"><span><b>'+(d.custom?'辣度':'口味')+'</b>'+(d.custom?'':esc(d.taste)+' · ')+levels[d.heat]+'</span><span><b>适龄</b>'+esc(age)+'</span>'+allergyBadge(d)+'</div>';
 }
 function details(d){
- return '<div class="details">'+tuneInfo(d)+'<b>主料 · '+d.people+' 人份</b>'+amount(d.main)+(d.main.手工面?'<small>按鲜面每人约 125 克估算</small>':'')+'<b>调料 · 整道菜</b>'+(amount(d.spice)||'不另加调料')+
- '<b>做法</b><p>'+esc(method(d))+'</p>'+nutrients([d],'单道营养')+'</div>';
+ const steps=d.custom?d.method:method(d);
+ return '<div class="details">'+tuneInfo(d)+(d.estimated?'<small>估算用量 · '+esc(d.estimated)+'</small>':'')+
+ (keys(d.main).length?'<b>主料 · '+d.people+' 人份</b>'+amount(d.main)+(d.main.手工面?'<small>按鲜面每人约 125 克估算</small>':''):'')+
+ (keys(d.spice).length?'<b>调料 · 整道菜</b>'+amount(d.spice):d.custom?'':'<b>调料 · 整道菜</b>不另加调料')+
+ (steps?'<b>做法</b><p>'+esc(steps)+'</p>':'')+nutrients([d],'单道营养')+'</div>';
 }
 function fav(d){
  if(isBlocked(d.id))return '';
@@ -1126,7 +1164,7 @@ function library(black=false){
  (saved.length?saved.map(d=>{
   const ok=permitted(d)&&!isBlocked(d.id);
   return '<div class="wish"><div class="between"><strong class="flex">'+esc(d.name)+'</strong>'+ (black?banButton(d):fav(d))+'</div>'+
-   (black?'':tags(d)+(ok?recipeTools(d):'<small class="hot">与当前偏好或饮食限制不符</small>'+banButton(d)))+'</div>';
+   tags(d)+(black?'':(ok?recipeTools(d):'<small class="hot">与当前偏好或饮食限制不符</small>'+banButton(d)))+'</div>';
  }).join(''):'<p class="small">'+(black?'暂无拉黑的菜谱':'点击菜名旁的爱心，把喜欢的菜收在这里。')+'</p>'),btn('close','返回','','primary'));
  sheet.dataset.shelf=black?'ban':'saved';
 }
@@ -1231,7 +1269,7 @@ function recipeCard({d,n,gap}){
  const why=personalized()?matchInfo(d).reasons:[];
  const ready=!n&&Object.values(state.slots).some(isMeal);
  return '<article class="wish rec" data-id="'+esc(d.id)+'"><div class="between"><h3>'+esc(d.name)+'</h3>'+fav(d)+'</div>'+
- (why.length?'<div class="reason">'+icon('discover',14)+esc(why.slice(0,2).join(' · '))+'</div>':'')+tags(d,true)+
+ (why.length?'<div class="reason">'+icon('discover',14)+esc(why.slice(0,2).join(' · '))+'</div>':'')+tags(d)+
  '<small class="'+(n?'hot':'ready')+'">'+(n?'还缺 '+keys(gap).slice(0,3).map(esc).join('、')+(n>3?'等 '+n+' 样':''):'食材齐全')+'</small>'+
  '<details><summary>用料及做法</summary>'+details(d)+'</details>'+
  '<div class="between compact">'+banButton(d)+btn('ingredients','查看食材'+icon('down',14),d.id,'','aria-expanded="false"')+
@@ -1380,7 +1418,7 @@ globalThis.addEventListener?.('resize',()=>{if($('#quickRange'))bindQuickScroll(
 const drafts=new Map();
 let explore=false,limit=12;
 // 先识别食材，再读取其前后的数量，避免把“五花肉”“上海青”拆开。
-Object.assign(synonyms,{青菜:'小青菜',大葱:'葱',小葱:'葱',洋柿子:'番茄',洋芋:'土豆',马铃薯:'土豆',圆葱:'洋葱',鸡子:'鸡蛋',番薯:'红薯',包心菜:'包菜',千张:'豆皮',豆腐皮:'豆皮',鲜面条:'手工面',手擀面:'手工面',面条:'干面条',白米:'大米',排骨:'猪排骨',瘦肉:'猪瘦肉',白菜:'大白菜',大虾:'鲜虾',鸡翅:'鸡翅中',茄瓜:'茄子',柿子椒:'青椒'});
+Object.assign(synonyms,{牛乳:'牛奶',地瓜:'红薯',青菜:'小青菜',大葱:'葱',小葱:'葱',洋柿子:'番茄',洋芋:'土豆',马铃薯:'土豆',圆葱:'洋葱',鸡子:'鸡蛋',番薯:'红薯',包心菜:'包菜',千张:'豆皮',豆腐皮:'豆皮',鲜面条:'手工面',手擀面:'手工面',面条:'干面条',白米:'大米',排骨:'猪排骨',瘦肉:'猪瘦肉',白菜:'大白菜',大虾:'鲜虾',鸡翅:'鸡翅中',茄瓜:'茄子',柿子椒:'青椒'});
 const portion={小青菜:{棵:80,颗:80},蒜:{颗:4,头:45,个:45},葱:{把:100,根:40},香菜:{根:8},土豆:{个:180},茄子:{根:200},香菇:{朵:18,个:18},鸡翅中:{个:45},鸡胸肉:{块:200},豆腐:{盒:300},牛奶:{盒:250,杯:240,袋:250},手工面:{份:150,把:150},干面条:{把:100,份:100},大米:{杯:150,碗:160},鲜虾:{只:20},虾仁:{个:12},红薯:{个:180},黄瓜:{条:180},鸡蛋:{颗:50},蒜苗:{把:150}};
 const usual={个:150,颗:120,棵:180,根:100,把:180,块:200,张:100,包:250,袋:250,盒:250,碗:200,杯:220,瓶:500,条:250,只:100,片:20,份:200,瓣:4,枚:50,头:50,朵:20,罐:300,筒:300,捆:300,斤:500,两:50,升:1000,毫升:1};
 const foodWords=union([...keys(foods),...keys(synonyms),'猪肉','鸡肉','牛肉','鱼肉','木耳','豆芽','肉末','生菜','莲白菜','米饭','蒜苗','玉米','葱花','青豆','南瓜','胡瓜','豇豆']).sort((a,b)=>b.length-a.length);
@@ -1422,6 +1460,22 @@ function estimateFood(k,description){
  if(!Number.isFinite(q*factor)||q<=0)return null;
  return {...raw([k,q,u,groupOf(k),factor]),estimated:vague||!units[u]||!match?.[3]};
 }
+// 一次输入和分次补买都只占一行。单位或单件重量不同时折算成克。
+function mergeFood(basket,item){
+ const old=basket.get(item.k);
+ if(!old){basket.set(item.k,{...item});return}
+ if(old.u===item.u&&old.factor===item.factor)old.q=round(old.q+item.q);
+ else Object.assign(old,{q:round(old.q*old.factor+item.q*item.factor),u:'克',factor:1});
+ old.estimated||=item.estimated;
+ if(item.purpose)old.purpose=item.purpose;
+}
+function addPurchases(items){
+ const basket=new Map(state.stock.map(f=>[f.k,f]));
+ for(const item of items)mergeFood(basket,item);
+ state.stock=[...basket.values()];
+ recordPurchases(items);
+ updateSchedules(()=>plan(false,true));
+}
 function readFoods(text){
  const custom=quickItems().map(item=>item.k).filter(validQuickName);
  const tokenFood=new RegExp(union([...foodWords,...custom]).sort((a,b)=>b.length-a.length).join('|'),'g');
@@ -1432,12 +1486,7 @@ function readFoods(text){
   const f=estimateFood(k,quantity);
   if(!f){skipped.push(name);return}
   if(purpose)f.purpose=purpose;
-  const existing=basket.get(k);
-  if(existing){
-   if(existing.u===f.u&&existing.factor===f.factor)existing.q=round(existing.q+f.q);
-   else Object.assign(existing,{q:round(existing.q*existing.factor+f.q*f.factor),u:'克',factor:1});
-   existing.estimated||=f.estimated;
-  }else basket.set(k,f);
+  mergeFood(basket,f);
  }
  // 精确识别快捷项，避免把「和牛」的“和”当连接词、「有机」的“有”当口语前缀。
  const exactAmount=new RegExp('^'+countRE.source+'$','i');
@@ -1481,8 +1530,6 @@ function readFoods(text){
   const f=basket.get(foodName(name));if(f)f.purpose=target;
  }
  if(!basket.size)throw Error('没找到可用食材，试试只说菜名。');
- const duplicates=[...basket.keys()].filter(k=>state.stock.some(f=>f.k===k));
- if(duplicates.length)throw Error(duplicates.join('、')+' 已在菜篮子中，可直接修改数量。');
  if(skipped.length)notify('未计入：'+skipped.join('、').slice(0,50));
  return [...basket.values()];
 }
@@ -1491,9 +1538,8 @@ function submitFoods(){
  if(input||!state.stock.length){
   let added;
   try{added=readFoods(input)}catch(error){$('#listError').textContent=error.message;return}
-  state.stock.push(...added);recordPurchases(added);
+  addPurchases(added);
   drafts.delete(soloKey());limit=12;
-  updateSchedules(()=>plan(false,true));
  }
  positions.menu=0;
  navigate('menu');
@@ -1547,10 +1593,9 @@ function foodIcon(k){
  return '<svg width="36" height="36" viewBox="0 0 44 44" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+(marks[k]||extraMarks[k]||leaves+bowl)+'</svg>';
 }
 function foodForm(){
- const quick=quickItems().map(({k,amount})=>{
-  const saved=state.stock.some(f=>f.k===k);
-  return btn(saved?'food':'shortcut',foodIcon(k)+'<span>'+esc(k)+'</span>',saved?k:k+' '+amount,'','title="'+esc(k)+'" aria-label="'+(saved?'修改':'添加')+esc(k)+'"');
- }).join('');
+ const quick=quickItems().map(({k,amount})=>
+  btn('shortcut',foodIcon(k)+'<span>'+esc(k)+'</span>',k+' '+amount,'','title="'+esc(k)+'" aria-label="添加'+esc(k)+' '+esc(amount)+'"')
+ ).join('');
  return '<section class="finder"><div class="intro"><h2>冰箱里有什么？</h2></div>'+basketArt+
  '<textarea id="stockText" aria-label="食材和数量" rows="3" maxlength="1800" placeholder="三个鸡蛋、半斤五花肉，还有一把青菜…">'+esc(drafts.get(soloKey())||'')+'</textarea>'+
  '<div class="between quickTitle"><div class="row"><b>常用食材</b>'+btn('manageQuick',icon('plus',15)+'自定义')+'</div>'+btn('prefs',icon('settings')+'口味与忌口')+'</div>'+
@@ -1564,7 +1609,7 @@ document.addEventListener('input',e=>{
 function insertFood(value){
  const field=$('#stockText'),s=field.value.trim();
  const next=s+(s&&!/[，,、；;。]$/.test(s)?'，':'')+value;
- try{readFoods(next)}catch(error){$('#listError').textContent=error.message;return}
+ if(next.length>field.maxLength){$('#listError').textContent='请先提交这批食材。';return}
  field.value=next;field.dispatchEvent(new Event('input',{bubbles:true}));
 }
 
@@ -1587,7 +1632,7 @@ function byStock(){
 function stockCard({d,gap,n}){
  return '<article class="wish rec" data-id="'+esc(d.id)+'"><div class="between"><h3>'+esc(d.name)+'</h3>'+fav(d)+'</div>'+
  (n?'<p class="status hot">还缺 '+amount(gap)+'</p>':'<p class="status ready">食材齐全 · 够做 '+d.people+' 人份</p>')+
- '<p>'+amount(d.main)+'</p>'+tags(d,true)+recipeTools(d)+'</article>';
+ '<p>'+amount(d.main)+'</p>'+tags(d)+recipeTools(d)+'</article>';
 }
 function stockResults(){
  const matches=byStock(),ready=matches.filter(c=>!c.n).length;
@@ -1676,10 +1721,9 @@ function render(){
  $('#meals').innerHTML=(shortage.length?'<div class="need">已保留菜用量超出库存　'+shortage.map(([k,v])=>esc(k)+' 缺 '+(-v)+'克').join('、')+'</div>':'')+
  meals.map((m,j)=>{
   const i=state.day*3+j,ds=state.slots[i]||[];
-  if(!ds.length&&state.tips[state.day])return '';
   const order=['早饭','主菜','面食','配菜','汤品','米饭','饮品','鲜果'];
   const sorted=ds.slice().sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind));
-  return '<section class="meal"><div class="mealhead"><h3><span>'+icon(['sun','noon','moon'][j],20)+'</span>'+(isMeal(ds)?m:'现有食材可做')+'</h3><div class="row">'+(ds.length?btn('mealNut','营养',i,'small'):'')+btn('add',icon('plus',15)+'加菜',i,'small')+'</div></div>'+sorted.map(d=>dishView(d,j)).join('')+'</section>';
+  return '<section class="meal"><div class="mealhead"><h3><span>'+icon(['sun','noon','moon'][j],20)+'</span>'+(!ds.length||isMeal(ds)?m:m+' · 现有食材可做')+'</h3><div class="row">'+(ds.length?btn('mealNut','营养',i,'small'):'')+btn('add',icon('plus',15)+'加菜',i,'small')+'</div></div>'+sorted.map(d=>dishView(d,j)).join('')+'</section>';
  }).join('')+shopping(state.day);
 }
 function overview(){
@@ -1691,7 +1735,7 @@ function overview(){
  (dayList(i).length?'<small>'+meals.map((m,j)=>esc((state.slots[i*3+j]||[]).find(d=>!d.extra&&['主菜','早饭','面食'].includes(d.kind))?.name||'待选')).join(' ｜ ')+'</small>':'查看搭配'),i,'choice')).join(''),btn('basket','剩余食材')+btn('basis','估算说明','','primary'));
 }
 function basis(){
- show('估算说明','<p>按可食重量和每百克营养含量估算，包含主食、用油和调味汁。人均按各道菜的实际份数折算。米和面按生米、干面计，干面钠含量请以包装为准。</p><h3>饮食提示</h3><p>适龄提示只考虑一般口味和质地。过敏原未识别不代表没有，复合调料、包装食品和交叉接触请另核对。个人需要与年龄、活动量等有关，未针对婴幼儿或医疗饮食设计。</p><h3>本期每百克估值</h3>'+keys(quantities(active(),true)).map(density).join(''));
+ show('估算说明','<p>按可食重量和每百克营养含量估算，包含主食、用油和调味汁。人均按各道菜的实际份数折算。米和面按生米、干面计，干面钠含量请以包装为准。</p><h3>饮食提示</h3><p>适龄提示只考虑一般口味和质地。复合调料、包装食品和交叉接触请另核对。个人需要与年龄、活动量等有关，未针对婴幼儿或医疗饮食设计。</p><h3>本期每百克估值</h3>'+keys(quantities(active(),true)).map(density).join(''));
 }
 function stockView(){
  const left=remaining();
@@ -1721,9 +1765,7 @@ function changeFood(remove){
  const k=foodName($('#fn').value),u=$('#fu').value,q=Number($('#fq').value),g=$('#fg').value,factor=Number($('#fw').value);
  if(!remove&&!oldKey&&k&&!$('#fq').value){
   try{
-   const items=readFoods(k);
-   state.stock.push(...items);recordPurchases(items);
-   updateSchedules(()=>plan(false,true));return finish();
+   addPurchases(readFoods(k));return finish();
   }catch(error){return warn(error.message)}
  }
  if(!remove&&(!k||k in Object.prototype||!Number.isFinite(q)||q<=0||!Number.isFinite(factor)||factor<=0))return warn('请补全名称、正数数量和单位重量。');
@@ -1857,6 +1899,108 @@ function preferences(rebuild=false){
  finish(!stored?'当前仅临时保存':rebuild?'本期已重排':'已保存偏好');
  if(rebuild)navigate('menu');
 }
+// 自写配方只保存在当前档案。库存与营养在加入餐单时按本次份数计算。
+function recipeKey(k){return foodName(k)}
+function gramEstimate(k){
+ const samples=book.map(r=>r.main[k]||r.spice[k]).filter(Number.isFinite).sort((a,b)=>a-b);
+ const typical=samples[Math.floor(samples.length/2)];
+ if(!typical)return 0;
+ return k==='鸡蛋'?Math.ceil(typical*state.people/100)*50:round(typical*state.people/2);
+}
+function chineseQuantity(n){
+ if(n==='半')return 0.5;
+ const digit=s=>'零一二三四五六七八九'.indexOf(s.replace('两','二'));
+ if(n.includes('十')){
+  const [tens,ones]=n.split('十');
+  return 10*(tens?digit(tens):1)+(ones?digit(ones):0);
+ }
+ return digit(n);
+}
+function ingredientTokens(text){
+ const measure=/(\d+(?:\.\d+)?|[一二两三四五六七八九]?十[一二三四五六七八九]?|[半一二两三四五六七八九])[ \t]*(kg|g|千克|公斤|克|斤|两|枚|个|把|根|块|瓣|毫升)/gi;
+ const tokens=[];
+ for(const line of text.normalize('NFKC').split(/[,、;\n]+/)){
+  const words=line.trim().replace(measure,(_,n,u)=>(/^\d/.test(n)?n:chineseQuantity(n))+u.toLowerCase()).split(/\s+/);
+  const amount=/(\d+(?:\.\d+)?)(kg|g|千克|公斤|克|斤|两|枚|个|把|根|块|瓣|毫升)/;
+  for(let i=0;i<words.length;i++){
+   let label=words[i],q=label.match(amount);
+   if(q){
+    label=label.replace(q[0],'')||words[++i];
+   }else if(words[i+1]){
+    const next=words[i+1].match(amount);
+    if(next?.[0]===words[i+1]){q=next;i++}
+   }
+   if(label)tokens.push([label.replace(/:$/,''),q?.[1],q?.[2]]);
+  }
+ }
+ return tokens;
+}
+function recipeParts(text){
+ const main={},spice={},estimated=[],missing=[];
+ for(const [label,n,u] of ingredientTokens(text)){
+  const k=recipeKey(label);
+  if(!k||k in Object.prototype||!/[a-z\u3400-\u9fff]/i.test(k))continue;
+  const factor=units[u]||({g:1,kg:1000,公斤:1000})[u]||state.stock.find(f=>f.k===k&&f.u===u)?.factor||foods[k]?.[3]?.[u];
+  const grams=n?round(Number(n)*factor):gramEstimate(k);
+  const group=foods[k]?.[1]==='s'?spice:main;
+  if(!Number.isFinite(grams)||grams<=0){missing.push(k);group[k]??=0;continue}
+  if(!n||(!units[u]&&!['g','kg','公斤'].includes(u)))estimated.push(k+' '+grams+'克');
+  group[k]=round((group[k]||0)+grams);
+ }
+ return {main,spice,estimated:estimated.join('、'),missing};
+}
+const ownRecipes=()=>current().recipes||[];
+function customForm(id=''){
+ const recipe=original||ownRecipes().find(r=>r.id===id);
+ const choices=(title,key,items,chosen,single=false)=>'<fieldset class="recipeGroup"><legend>'+title+'</legend><div class="stylePick">'+
+  items.map(x=>'<label><input name="'+key+'" type="'+(single?'radio':'checkbox')+'" value="'+x+'" '+(chosen.includes(x)?'checked':'')+'><span>'+x+'</span></label>').join('')+'</div></fieldset>';
+ const selector=!original&&ownRecipes().length?'<div class="recipeToolbar"><select id="ownList" aria-label="我的自定义菜谱"><option value="">＋ 新写一道菜</option>'+
+  ownRecipes().map(r=>'<option value="'+esc(r.id)+'" '+(r.id===id?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select>'+
+  (recipe?btn('removeOwn','删除',recipe.id,'hot'):'')+'</div>':'';
+ show(original?'编辑自定义菜谱':'自定义菜谱',selector+
+  '<label>菜名<input id="ownName" maxlength="60" placeholder="如 番茄滑蛋" value="'+esc(recipe?.name||'')+'"></label>'+
+  '<label>配料<textarea rows="2" id="ownParts" maxlength="1600" placeholder="番茄、鸡蛋，或番茄 2个、鸡蛋 3个">'+esc(recipe?.rawIngredients||'')+'</textarea></label>'+
+  '<div id="recipePreview" aria-live="polite"></div>'+
+  choices('辣度','ownHeat',levels,[levels[recipe?.heat||0]],true)+
+  choices('适龄','ownAge',['不限',...audiences],recipe?.ages.length?recipe.ages:['不限'])+
+  '<label>做法（可选）<textarea id="ownMethod" maxlength="5000" rows="3" placeholder="写下步骤，也可以留空">'+esc(recipe?.method||'')+'</textarea></label>'+
+  (original?.pin?btn('free','取消保留','','secondary'):''),
+  '<div class="recipeBottom">'+(original?btn('delete','删除','','hot')+btn('placeOwn','保存修改',original.id,'primary'):
+   btn('type','返回','配菜')+btn('saveOwn','保存菜谱',id,'secondary')+btn('placeOwn','保存并加菜',id,'primary'))+'</div>');
+ if($('#ownList'))$('#ownList').onchange=e=>customForm(e.target.value);
+ const ageBoxes=[...sheet.querySelectorAll('[name=ownAge]')];
+ for(const box of ageBoxes)box.onchange=()=>{
+  if(box===ageBoxes[0])ageBoxes.slice(1).forEach(x=>x.checked=false);
+  ageBoxes[0].checked=!ageBoxes.slice(1).some(x=>x.checked);
+ };
+ function preview(){
+  const parts=recipeParts($('#ownParts').value),badge=allergyBadge(parts);
+  $('#recipePreview').innerHTML=(badge?'<div class="facts">'+badge+'</div>':'')+
+   (parts.estimated?'<small>'+state.people+' 人份估算 · '+esc(parts.estimated)+'</small>':'');
+ }
+ $('#ownParts').oninput=preview;preview();
+}
+function saveOwn(id,placeNow){
+ const name=$('#ownName').value.trim(),rawIngredients=$('#ownParts').value.trim(),method=$('#ownMethod').value.trim();
+ const {missing,...parts}=recipeParts(rawIngredients);
+ if(!name||!names(parts).length)return warn('请填写菜名和配料。');
+ const ages=[...sheet.querySelectorAll('[name=ownAge]:checked')].map(n=>n.value).filter(x=>x!=='不限');
+ const heat=levels.indexOf($('[name=ownHeat]:checked').value);
+ const recipe={id:id||'own-'+uid(),name,rawIngredients,method,ages,heat};
+ const dish={...recipe,...parts,custom:true,people:state.people,taste:'自定义',kind:'配菜'};
+ if(placeNow){
+  const hits=selectedAllergies(dish,state);
+  if(hits.length)return warn('本餐需避开'+hits.join('、')+'。');
+  if(!permitted(dish))return warn('这道菜与用餐人的限制或黑名单冲突。');
+  if(missing.length)return warn('加入本餐前请补充克数或核对名称 · '+missing.join('、'));
+  const gap=diff(quantities([dish]),remaining(original?.uid));
+  if(keys(gap).length)return warn('余量不足 · '+entries(gap).map(([k,g])=>k+' 缺 '+g+'克').join('、'));
+ }
+ current().recipes=[recipe,...ownRecipes().filter(r=>r.id!==recipe.id)];
+ writeLocal(profilesKey,accounts);
+ if(placeNow)return place(dish);
+ customForm(recipe.id);notify(stored?'菜谱已保存':'本次临时保存');
+}
 let pending=[],slot,original;
 function choose(i,d,kind){
  slot=i;original=d;
@@ -1874,7 +2018,7 @@ function choose(i,d,kind){
     recipeTools(x)+
     (lack?btn('basket','去补录食材','','secondary'):btn('pick',d?'换这道':'加入这道',j,'primary'))+'</div>';
  }).join('')||'<small>当前偏好下暂无其他同类选择。</small>')).join('');
- show(d?'换一道 · '+match:'加一道 · '+match,(d?'':(['配菜','汤品','饮品','主菜','面食','早饭','米饭','鲜果'].map(t=>btn('type',t,t,t===match?'secondary':'')).join('')))+
+ show(d?'换一道 · '+match:'加一道 · '+match,(d?'':btn('custom',icon('plus',15)+'自定义')+(['配菜','汤品','饮品','主菜','面食','早饭','米饭','鲜果'].map(t=>btn('type',t,t,t===match?'secondary':'')).join('')))+
  sections);sheet.dataset.choices='yes';
 }
 function place(d){
@@ -1885,11 +2029,12 @@ function place(d){
 }
 function edit(d){
  original=d;slot=locate(d.uid);
+ if(d.custom)return customForm(d.id);
  const fields=q=>entries(q).map(([k,g])=>'<label class="row"><span class="flex">'+esc(k)+'</span><input style="width:42%" class="qty" data-name="'+esc(k)+'" type="number" step="any" inputmode="decimal" value="'+g+'">克</label>').join('');
  show('编辑菜谱','<label>菜名<input maxlength="50" id="dn" value="'+esc(d.name)+'"></label>'+
  '<h3>主料</h3>'+fields(d.main)+'<h3>调料</h3>'+(fields(d.spice)||'无')+
  '<label>做法<textarea id="how" rows="6">'+esc(d.method.split('|').join('\n'))+'</textarea></label>'+
- '<p class="small">每行一步，保留 {调料名}，页面会自动带入克数。仅修改现有用量和步骤，换料请用换菜功能。改动后请核对忌口和过敏原。</p>'+
+ '<p class="small">每行一步，保留 {调料名}，页面会自动带入克数。仅修改现有用量和步骤，换料请用换菜功能。</p>'+
  (d.pin?btn('free','取消保留','','secondary'):''),
  btn('delete','删除','','hot')+btn('saveDish','保存并重算','','primary'));
 }
@@ -1905,7 +2050,7 @@ function saveDish(){
  for(const k of keys(d.spice))if(d.method.split('{'+k+'}').length!==2)return warn('做法中请保留一次 {'+k+'}。');
  if(!permitted(d))return warn('当前饮食限制与配方不符。');
  const denied=[...state.allergy,...splitTerms(state.extraAllergy),...state.avoid.split(/[，、,；;\s]+/)].filter(Boolean);
- if(denied.some(x=>d.method.includes(x)&&!original.method.includes(x)))return warn('手写步骤含当前排除项，请检查忌口和过敏原。');
+ if(denied.some(x=>d.method.includes(x)&&!original.method.includes(x)))return warn('手写步骤含当前排除项，请核对配料。');
  const gap=diff(quantities([d]),spend(inventory(),quantities(all().filter(x=>fixed(x)&&x.uid!==d.uid))));
  if(keys(gap).length)return warn('可用库存不足，请先补录 '+keys(gap).join('、'));
  place(d);
@@ -1976,6 +2121,11 @@ document.addEventListener('click',e=>{
  case 'tick':d.done=!d.done;if(!d.done&&!permitted(d)){d.pin=false;plan(false,true)}break;
  case 'swap':return choose(locate(k),d);
  case 'add':return choose(+k);
+ case 'custom':return customForm();
+ case 'saveOwn':case 'placeOwn':return saveOwn(k,act==='placeOwn');
+ case 'removeOwn':return show('删除这份自定义菜谱？','已安排的餐单会保留。',btn('backOwn','取消',k)+btn('deleteOwn','删除',k,'primary'));
+ case 'backOwn':return customForm(k);
+ case 'deleteOwn':current().recipes=ownRecipes().filter(r=>r.id!==k);writeLocal(profilesKey,accounts);return customForm();
  case 'type':return choose(slot,null,k);
  case 'pick':return place(pending[+k].x);
  case 'edit':return edit(d);
